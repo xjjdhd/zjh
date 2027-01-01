@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>炸金花 · 拟真牌桌</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font:12px/1.4 -apple-system,"PingFang SC",Arial;background:#080706;color:#f3eee4;overflow:hidden;user-select:none}
+.v{position:absolute;inset:0;display:none;flex-direction:column;padding:10px;padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.v.on{display:flex}
+
+/* 立体按钮 */
+button{
+  border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:10px 13px;
+  font:800 12px inherit;color:#fff;cursor:pointer;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,#3f9e77 0%,#287456 48%,#1a523b 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 -3px 0 rgba(0,0,0,.35) inset,0 6px 12px rgba(0,0,0,.55);
+  text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(255,255,255,.2) inset,0 -1px 0 rgba(0,0,0,.3) inset,0 2px 5px rgba(0,0,0,.5)}
+button:disabled{opacity:.38}
+.g{background:linear-gradient(180deg,#ffe78f 0%,#e2a72c 50%,#a96c0b 100%);color:#2b1700;text-shadow:0 1px 0 rgba(255,255,255,.5);border-color:#ffe9a8}
+.b{background:linear-gradient(180deg,#5ea9ee 0%,#2c72b8 50%,#18487a 100%)}
+.r{background:linear-gradient(180deg,#e06a62 0%,#a53730 50%,#6d1f1a 100%)}
+.big{width:100%;padding:14px;font-size:15px;margin:5px 0}
+.ghost{background:linear-gradient(180deg,#3a3630,#1f1c18);border-color:rgba(255,220,150,.3);color:#ffe2a6}
+
+input{width:100%;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.55);color:#fff;text-align:center;font:15px inherit;margin:6px 0;outline:0;box-shadow:inset 0 3px 8px rgba(0,0,0,.65)}
+input:focus{border-color:#f7c948;box-shadow:0 0 0 2px rgba(247,201,72,.22),inset 0 3px 8px rgba(0,0,0,.65)}
+#ri{font-size:22px;letter-spacing:7px;font-weight:900}
+
+/* 大厅：皮革+丝绒+黄铜 */
+#lobby,#room{
+  background:
+    radial-gradient(circle at 50% 0%,rgba(40,160,110,.28),transparent 50%),
+    radial-gradient(circle at 50% 100%,rgba(0,0,0,.9),transparent 65%),
+    repeating-linear-gradient(45deg,rgba(255,255,255,.014) 0 2px,transparent 2px 8px),
+    linear-gradient(160deg,#1c1510 0%,#0b1c15 42%,#030806 100%);
+}
+.lobby-wrap{position:relative;z-index:2;margin:auto;width:100%;max-width:430px}
+.hero{text-align:center;margin-bottom:12px}
+.logo-badge{
+  width:82px;height:82px;margin:0 auto 8px;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 35% 28%,#fff1b0,#d89b19 48%,#754600 100%);
+  border:3px solid #f8de86;
+  box-shadow:0 0 0 3px #3d2603,0 12px 28px rgba(0,0,0,.75),inset 0 3px 8px rgba(255,255,255,.8),inset 0 -8px 14px rgba(70,35,0,.65);
+  display:flex;align-items:center;justify-content:center;font-size:38px;color:#2b1700;
+}
+.logo-badge:after{content:"";position:absolute;inset:7px;border-radius:50%;border:1px dashed rgba(90,50,0,.45)}
+.hero h1{
+  margin:0;font-size:32px;letter-spacing:5px;font-weight:900;
+  background:linear-gradient(180deg,#fff9e0,#f5c542 55%,#b97a10);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 6px rgba(0,0,0,.85));
+}
+.hero-sub{margin-top:6px;display:inline-block;padding:4px 12px;border-radius:20px;background:rgba(0,0,0,.55);border:1px solid rgba(247,201,72,.35);color:#ffe39a;font-size:10px;letter-spacing:.5px}
+
+/* 皮革卡 */
+.glass-card{
+  position:relative;border-radius:22px;padding:18px 18px 16px;
+  background:
+    radial-gradient(circle at 50% 0%,rgba(255,225,150,.08),transparent 45%),
+    linear-gradient(180deg,#1f2a22 0%,#0d1712 45%,#070f0b 100%);
+  border:2px solid #3b2f1d;
+  box-shadow:0 0 0 1px rgba(247,201,72,.35),0 20px 45px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(0,0,0,.65);
+}
+.glass-card:before{content:"";position:absolute;left:16px;right:16px;top:6px;bottom:6px;border-radius:16px;border:1px dashed rgba(247,201,72,.22);pointer-events:none}
+.field-label{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#b8a785;margin:0 4px 5px;letter-spacing:.5px}
+.field-label b{color:#ffd54f}
+.input-shell{position:relative;margin-bottom:10px}
+.or-line{display:flex;align-items:center;gap:10px;color:#9b8a6a;font-size:10px;margin:14px 0 12px}
+.or-line:before,.or-line:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(255,225,150,.3),transparent)}
+.tags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.tag{padding:3px 8px;border-radius:10px;font-size:9px;color:#d9c39a;background:rgba(0,0,0,.5);border:1px solid rgba(247,201,72,.22)}
+.tip-line{font-size:10px;color:#968b75;line-height:1.65;margin-top:11px;text-align:center}
+
+/* 等待房间 */
+.room-wrap{position:relative;z-index:2;flex:1;display:flex;gap:14px;align-items:center;justify-content:center}
+.room-left{
+  width:42%;max-width:265px;text-align:center;border-radius:20px;padding:16px 12px;
+  background:linear-gradient(180deg,#1f2a22,#08110d);border:2px solid #3b2f1d;
+  box-shadow:0 0 0 1px rgba(247,201,72,.35),0 20px 42px rgba(0,0,0,.8),inset 0 0 0 1px rgba(0,0,0,.7);
+}
+.ticket-top{font-size:10px;color:#b8a785;letter-spacing:4px}
+.code{
+  margin:10px 0;padding:12px 4px;border-radius:12px;
+  background:linear-gradient(180deg,#050806,#101814);
+  border:1px dashed rgba(247,201,72,.6);
+  font-size:40px;font-weight:900;letter-spacing:9px;color:#ffd54f;
+  text-shadow:0 0 18px rgba(247,201,72,.6);box-shadow:inset 0 0 16px rgba(0,0,0,.9);
+}
+.host-banner{margin-top:10px;padding:6px 8px;border-radius:10px;font-size:11px;color:#ffe6a3;background:rgba(247,201,72,.1);border:1px solid rgba(247,201,72,.32)}
+.host-banner b{color:#ffd54f}
+.room-right{width:55%;max-width:395px;display:flex;flex-direction:column;gap:8px}
+.side-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#b8a785;padding:0 2px}
+.side-head b{color:#ffd54f;font-size:13px}
+.wl{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto}
+.wr{
+  background:linear-gradient(180deg,#17231c,#08100c);border:1px solid rgba(255,225,150,.18);
+  border-radius:12px;padding:7px 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;
+  box-shadow:0 6px 14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);
+}
+.wr.empty{opacity:.45;border-style:dashed;justify-content:center;color:#8b7d65;font-size:10px;padding:11px 8px}
+.wlft{display:flex;align-items:center;gap:7px;min-width:0}
+.ava{
+  width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-weight:900;font-size:15px;background:radial-gradient(circle at 35% 28%,#58cc9e,#154936);
+  border:2px solid #e6c36a;flex-shrink:0;box-shadow:0 3px 8px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.4);
+}
+.me-pill{font-size:9px;padding:2px 5px;border-radius:5px;background:rgba(126,224,184,.14);color:#8cf0c5;border:1px solid rgba(126,224,184,.25)}
+
+/* ===== 拟真牌桌 ===== */
+#game{
+  padding:0;position:relative;
+  background:
+    /* 木框/皮革外沿 */
+    radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(20,12,6,.95) 100%),
+    linear-gradient(90deg,#2a1b0e 0 14px,#5a3a1c 14px 22px,#3a2410 22px 30px,transparent 30px calc(100% - 30px),#3a2410 calc(100% - 30px) calc(100% - 22px),#5a3a1c calc(100% - 22px) calc(100% - 14px),#2a1b0e calc(100% - 14px) 100%),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 2px,transparent 2px 9px),
+    #142a1f;
+}
+.sh{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+/* 丝绒毛毡 + 颗粒 + 聚光 */
+.felt{
+  position:absolute;inset:34px 14px 0 14px;border-radius:40% / 18%;
+  background:
+    radial-gradient(ellipse at 50% 38%,rgba(255,255,255,.14),transparent 52%),
+    radial-gradient(ellipse at 50% 48%,#1f7d57 0%,#0e4b35 55%,#052016 100%);
+  box-shadow:inset 0 0 90px rgba(0,0,0,.85),inset 0 0 0 4px #3a2510,inset 0 0 0 7px #8c6a2c,inset 0 0 0 9px #2a1a08;
+  pointer-events:none;
+}
+.felt:after{
+  content:"";position:absolute;inset:0;border-radius:inherit;opacity:.22;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  mix-blend-mode:overlay;
+}
+/* 桌面压纹金线 */
+.oval{
+  position:absolute;left:7%;right:7%;top:14%;bottom:26%;
+  border-radius:50% / 45%;
+  border:2px solid rgba(247,201,72,.32);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.45),inset 0 0 40px rgba(0,0,0,.55),0 0 18px rgba(247,201,72,.1);
+  pointer-events:none;
+}
+.oval:after{
+  content:"♠";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  font-size:130px;color:rgba(255,255,255,.032);pointer-events:none;
+}
+/* 铆钉装饰 */
+.rivet{position:absolute;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#8c6a2c 60%,#3a2508);box-shadow:0 1px 2px #000;z-index:4;pointer-events:none}
+.rv1{left:16px;top:40px}.rv2{right:16px;top:40px}.rv3{left:16px;bottom:110px}.rv4{right:16px;bottom:110px}
+
+.hud{display:flex;justify-content:space-between;align-items:center;padding:7px 14px;padding-top:calc(7px + env(safe-area-inset-top));background:linear-gradient(180deg,rgba(0,0,0,.75),rgba(0,0,0,.2));border-bottom:1px solid rgba(255,225,150,.18);font-size:11px;color:#d8cbb0;z-index:5}
+.hl{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:5px;background:rgba(0,0,0,.6);border:1px solid rgba(255,225,150,.2);border-radius:16px;padding:4px 10px;font-size:10px;color:#d6c7a5;box-shadow:inset 0 1px 4px rgba(0,0,0,.7)}
+.pill b{color:#ffd54f;font-size:13px;font-variant-numeric:tabular-nums;text-shadow:0 0 8px rgba(247,201,72,.45)}
+.ht{text-align:right;font-size:10px;color:#b8a785;line-height:1.35}
+.ht b{color:#ffe39a}
+.tb{position:relative;flex:1;min-height:0;overflow:hidden;z-index:2}
+
+/* 皮革缝线座位 */
+.seat{
+  position:absolute;width:98px;padding:6px 4px;border-radius:14px;text-align:center;
+  background:
+    radial-gradient(circle at 50% 0%,rgba(255,225,150,.09),transparent 55%),
+    linear-gradient(180deg,#1a241e 0%,#0a120e 65%,#050907 100%);
+  border:1.5px solid #4a3a22;
+  box-shadow:0 0 0 1px rgba(0,0,0,.8),0 8px 20px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter:blur(4px);transition:.22s;
+}
+.seat:before{content:"";position:absolute;inset:3px;border-radius:10px;border:1px dashed rgba(247,201,72,.2);pointer-events:none}
+.seat.t{
+  border-color:#f7c948;
+  box-shadow:0 0 0 2px rgba(247,201,72,.28),0 0 26px rgba(247,201,72,.55),0 10px 24px rgba(0,0,0,.8);
+  transform:translateY(-2px);
+}
+/* 当前玩家头顶聚光 */
+.seat.t:after{
+  content:"";position:absolute;left:50%;top:-55px;width:120px;height:90px;transform:translateX(-50%);
+  background:radial-gradient(ellipse at 50% 100%,rgba(255,220,120,.28),transparent 70%);
+  pointer-events:none;z-index:-1;
+}
+.seat.f{opacity:.32;filter:grayscale(1)}
+.sav{
+  width:38px;height:38px;border-radius:50%;margin:1px auto 3px;
+  background:radial-gradient(circle at 35% 28%,#66d7a8,#144936 68%,#072419);
+  border:2.5px solid #e6c36a;
+  display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;color:#fff;
+  box-shadow:0 0 0 2px #1c1206,0 4px 10px rgba(0,0,0,.8),inset 0 2px 4px rgba(255,255,255,.4);
+}
+.seat.t .sav{border-color:#ffd54f;box-shadow:0 0 14px rgba(247,201,72,.85),0 0 0 2px #1c1206}
+.bg{position:absolute;top:-8px;right:-7px;width:21px;height:21px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff1b0,#d89b19 60%,#754600);border:1px solid #ffe9a8;color:#2b1700;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px #000;z-index:4}
+/* 金属倒计时环 */
+.cd{position:absolute;top:-12px;left:-11px;width:32px;height:32px;z-index:4;display:none}
+.seat.t .cd{display:block}
+.cd svg{width:100%;height:100%;transform:rotate(-90deg)}
+.cd-bg{fill:rgba(0,0,0,.82);stroke:rgba(255,255,255,.18);stroke-width:3}
+.cd-fg{fill:none;stroke:#ffd54f;stroke-width:3;stroke-linecap:round;stroke-dasharray:94.25;transition:stroke-dashoffset .2s linear}
+.cd-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:#ffe08a;text-shadow:0 1px 2px #000}
+.nm{font-weight:800;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f7eedb}
+.ch{color:#8fe3bd;font-size:9px;font-weight:700;margin-top:1px;font-variant-numeric:tabular-nums}
+.st{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:7px;font-size:8px;font-weight:700;color:#ffe08a;background:rgba(247,201,72,.14);border:1px solid rgba(247,201,72,.3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
+.mc{display:flex;gap:2px;justify-content:center;margin-top:3px}
+.mc i{width:14px;height:19px;border-radius:2px;background:repeating-linear-gradient(45deg,#123456 0 4px,#1e4f7a 4px 8px);border:1px solid #d9c59a;box-shadow:0 1px 3px #000}
+.p0{left:8px;top:58%;transform:translateY(-50%)}.p1{left:11%;top:60px}.p2{left:50%;top:54px;transform:translateX(-50%)}.p3{right:11%;top:60px}.p4{right:8px;top:58%;transform:translateY(-50%)}
+.seat.t.p2{transform:translateX(-50%) translateY(-2px)}.seat.t.p0,.seat.t.p4{transform:translateY(-50%)}
+
+/* 中央底池 + 立体筹码 */
+.cen{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;width:220px;z-index:3;pointer-events:none}
+.pot{
+  display:inline-flex;flex-direction:column;align-items:center;
+  background:radial-gradient(circle at 50% 25%,#123827 0%,#071a12 70%,#020805 100%);
+  border:2px solid #8c6a2c;border-radius:24px;padding:8px 24px 7px;
+  box-shadow:0 0 0 1px rgba(0,0,0,.9),0 12px 26px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.2),inset 0 -4px 8px rgba(0,0,0,.7);
+}
+.pl{font-size:9px;color:#b8a785;letter-spacing:3px}
+.pn{font-size:28px;font-weight:900;color:#ffd54f;line-height:1.1;text-shadow:0 0 18px rgba(247,201,72,.55),0 2px 2px #000;font-variant-numeric:tabular-nums}
+/* 3D筹码叠 */
+.chip-stack{display:flex;justify-content:center;align-items:flex-end;gap:6px;margin-top:6px;height:26px}
+.stack{position:relative;width:26px;height:22px}
+.stack i{position:absolute;left:0;width:26px;height:9px;border-radius:50%;border:1px solid rgba(255,255,255,.55);box-shadow:0 2px 0 rgba(0,0,0,.55),inset 0 1px 2px rgba(255,255,255,.5)}
+.stack i:after{content:"";position:absolute;inset:2px 4px;border-radius:50%;border:1px dashed rgba(255,255,255,.65)}
+.stack i:nth-child(1){bottom:0}.stack i:nth-child(2){bottom:4px}.stack i:nth-child(3){bottom:8px}.stack i:nth-child(4){bottom:12px}
+.stack.red i{background:radial-gradient(circle at 40% 30%,#ff7b72,#b11f1a)}
+.stack.gold i{background:radial-gradient(circle at 40% 30%,#ffe68f,#b87a10)}
+.stack.blue i{background:radial-gradient(circle at 40% 30%,#7fc0ff,#1b5791)}
+.info{margin-top:6px;font-size:11px;font-weight:800;color:#ffe49c;text-shadow:0 1px 4px #000}
+.info b{color:#fff}
+.rtag{display:inline-block;margin-top:3px;padding:2px 9px;border-radius:9px;background:rgba(0,0,0,.65);border:1px solid rgba(247,201,72,.28);font-size:9px;color:#d8c7a0}
+.msg{color:#ffb26b;font-size:10px;min-height:14px;font-weight:800;text-shadow:0 1px 4px #000}
+
+/* 底部自己：皮革桌垫 */
+.bot{
+  position:relative;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 14px calc(10px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 50% 0%,rgba(255,225,150,.06),transparent 55%),
+    linear-gradient(180deg,#1b1610 0%,#0c0805 100%);
+  border-top:2px solid #4a3a22;
+  box-shadow:0 -10px 30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.1);
+}
+.me{width:162px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.55);border:1px solid rgba(247,201,72,.25);border-radius:12px;padding:6px 8px;min-width:0;box-shadow:inset 0 2px 6px rgba(0,0,0,.7)}
+.mav{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ffd863,#a86b0c);color:#2b1700;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid #ffe9a8;box-shadow:0 3px 10px #000}
+.mn{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mch{font-size:10px;color:#7ee0b8;font-weight:800;margin-top:1px;font-variant-numeric:tabular-nums}
+.mh{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:7px;font-size:9px;font-weight:800;color:#ffe08a;background:rgba(247,201,72,.16);border:1px solid rgba(247,201,72,.35);min-height:14px}
+
+/* 真实扑克牌 */
+.hand{flex:1;display:flex;justify-content:center;align-items:center;min-height:96px;padding:0 6px}
+.card{
+  position:relative;width:62px;height:88px;border-radius:6px;
+  background:
+    repeating-linear-gradient(45deg,rgba(0,0,0,.012) 0 1px,transparent 1px 4px),
+    linear-gradient(160deg,#ffffff 0%,#f7f4ea 70%,#e9e3d3 100%);
+  border:1px solid #b9b09a;
+  box-shadow:0 1px 0 #d4cdbb,0 2px 0 #b8b09a,0 3px 0 #9d947e,0 6px 14px rgba(0,0,0,.75),inset 0 0 0 1px rgba(255,255,255,.8);
+  color:#111;font-weight:900;flex-shrink:0;
+  transform-origin:bottom center;transition:.2s;
+}
+.hand .card:nth-child(1){transform:rotate(-5deg) translateY(2px)}
+.hand .card:nth-child(2){transform:translateY(-4px);z-index:2}
+.hand .card:nth-child(3){transform:rotate(5deg) translateY(2px)}
+.card .corner{position:absolute;display:flex;flex-direction:column;align-items:center;line-height:.85;font-size:14px}
+.card .corner.br{right:4px;bottom:4px;transform:rotate(180deg)}
+.card .corner.tl{left:4px;top:4px}
+.card .corner .rr{font-size:15px;font-weight:900;font-family:Georgia,serif}
+.card .corner .ss{font-size:13px}
+.card .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:30px;line-height:1}
+.card .mid .ms{font-size:30px}
+.card .mid .mr{font-size:20px;font-family:Georgia,serif}
+.red{color:#c91818 !important}
+.back{
+  background:
+    radial-gradient(circle at 50% 50%,rgba(255,225,150,.28) 0 2px,transparent 3px),
+    repeating-linear-gradient(45deg,#0d2b4d 0 6px,#154473 6px 12px),
+    repeating-linear-gradient(-45deg,rgba(255,255,255,.12) 0 2px,transparent 2px 9px);
+  border:3px solid #efe6d2;color:transparent;
+  box-shadow:0 6px 14px rgba(0,0,0,.75),inset 0 0 0 1px #8c6a2c;
+}
+
+.acts{width:238px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acts button{padding:9px 10px;font-size:11px;border-radius:10px}
+.wait{color:#b8a785;text-align:right;width:100%;font-size:11px}
+
+/* 结算：烫金卡 */
+.over{position:absolute;inset:0;z-index:20;background:rgba(3,6,4,.94);backdrop-filter:blur(5px);display:none;flex-direction:column;justify-content:center;padding:14px 22px;overflow:auto}
+.over.on{display:flex}
+.ob{
+  width:100%;max-width:590px;margin:auto;border-radius:18px;padding:16px;
+  background:
+    radial-gradient(circle at 50% 0%,rgba(255,225,150,.14),transparent 45%),
+    linear-gradient(180deg,#1c261f,#070d09);
+  border:2px solid #6e5526;
+  box-shadow:0 0 0 1px rgba(247,201,72,.3),0 24px 60px rgba(0,0,0,.9),inset 0 0 0 1px rgba(0,0,0,.8);
+}
+.ob h3{text-align:center;color:#ffd54f;margin:0 0 9px;font-size:18px;letter-spacing:1px;text-shadow:0 0 14px rgba(247,201,72,.45)}
+.meme-line{text-align:center;color:#ff9f43;font-size:13px;font-weight:900;margin:-3px 0 10px}
+.sd{display:flex;align-items:center;gap:7px;padding:6px 8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:10px;margin-bottom:5px;font-size:11px}
+.sd.w{background:rgba(247,201,72,.15);border-color:rgba(247,201,72,.55);box-shadow:0 0 14px rgba(247,201,72,.15)}
+.sd.f{opacity:.42}
+.sdn{width:112px;display:flex;align-items:center;gap:5px;overflow:hidden;white-space:nowrap}
+.sdc{display:flex;gap:3px}
+.mini{width:24px;height:34px;background:linear-gradient(180deg,#fff,#eee);border-radius:3px;color:#111;font-size:11px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #aaa;box-shadow:0 2px 5px #000}
+.sdh{margin-left:auto;color:#ffe08a;font-weight:800}
+.obt{text-align:center;margin-top:10px}
+
+.pv-btn{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99}
+.pv-btn button{padding:8px 11px;font-size:11px;border-radius:18px}
+.pv-exit{position:fixed;left:12px;top:calc(52px + env(safe-area-inset-top));z-index:99;display:none}
+
+@media(orientation:portrait){
+  .bot{flex-wrap:wrap;gap:7px;padding:7px 10px calc(9px + env(safe-area-inset-bottom))}
+  .me{width:calc(50% - 5px);flex:none;order:1}
+  .acts{width:calc(50% - 5px);flex:none;order:2;justify-content:flex-end}
+  .hand{order:3;flex:1 1 100%;min-height:86px}
+  .card{width:58px;height:82px}
+  .seat{width:82px}
+  .p0{left:4px;top:62%}.p4{right:4px;top:62%}
+  .p1{left:5%;top:56px}.p3{right:5%;top:56px}.p2{top:50px}
+  .cen{top:40%;width:180px}
+  .pn{font-size:22px}
+  .hud{font-size:10px}
+  .room-wrap{flex-direction:column;gap:10px}
+  .room-left,.room-right{width:100%;max-width:none}
+  .wl{max-height:30vh}
+  .hero h1{font-size:28px}
+  .felt{inset:28px 8px 0 8px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 大厅 -->
+  <div id="lobby" class="v on">
+    <div class="lobby-wrap">
+      <div class="hero">
+        <div class="logo-badge">♠</div>
+        <h1>炸金花</h1>
+        <div class="hero-sub">✦ 6人桌 · 10万筹码 · 235吃豹子 ✦</div>
+      </div>
+      <div class="glass-card">
+        <div class="field-label"><span>你的昵称</span><b>微信昵称</b></div>
+        <div class="input-shell">
+          <input type="nickname" id="ni" placeholder="输入昵称或点这里自动填入微信昵称" maxlength="10">
+        </div>
+        <button class="g big" onclick="createRoom()">♛ 创建房间（当房主）</button>
+        <div class="or-line">或加入好友房间</div>
+        <div class="field-label"><span>房间码</span><b>4位数字</b></div>
+        <div class="input-shell">
+          <input id="ri" type="tel" inputmode="numeric" maxlength="4" placeholder="输入4位数字房间码"
+                 oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)">
+        </div>
+        <button class="b big" onclick="joinRoom()">加入房间</button>
+        <button class="ghost big" onclick="startPreview()">🎬 预览拟真牌桌效果</button>
+        <div class="tags">
+          <span class="tag">前3轮不能比牌</span>
+          <span class="tag">第4轮可开人</span>
+          <span class="tag">每回合30秒</span>
+          <span class="tag">闷加倍1次</span>
+        </div>
+        <p class="tip-line">首次点击页面开启赌神BGM<br>输家自动播“小回忆也不知道你会生气”</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 等待房间 -->
+  <div id="room" class="v">
+    <div class="room-wrap">
+      <div class="room-left">
+        <div class="ticket-top">房 间 码</div>
+        <div class="code" id="codeShow">----</div>
+        <button class="b big" id="copyBtn" onclick="copyCode()">复制邀请</button>
+        <div class="host-banner" id="hostInfo">开房者：<b>--</b></div>
+        <p class="tip-line" style="margin-top:8px">好友打开同一网址<br>输入4位房间码加入</p>
+      </div>
+      <div class="room-right">
+        <div class="side-head">
+          <span>牌桌座位</span>
+          <span><b id="roomCount">1</b> / 6</span>
+        </div>
+        <div class="wl" id="waitList"></div>
+        <div id="startArea"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 游戏 -->
+  <div id="game" class="v">
+    <div class="sh">
+      <div class="felt"></div>
+      <div class="oval"></div>
+      <div class="rivet rv1"></div><div class="rivet rv2"></div><div class="rivet rv3"></div><div class="rivet rv4"></div>
+      <div class="hud">
+        <div class="hl">
+          <div class="pill">底池 <b id="potVal">0</b></div>
+          <div class="pill">当前注 <b id="betVal">0</b></div>
+          <div class="pill">房间 <b id="roomTag">----</b></div>
+        </div>
+        <div class="ht" id="hostTag"></div>
+      </div>
+      <div class="tb">
+        <div class="cen">
+          <div class="pot"><div class="pl">底 池</div><div class="pn" id="potVal2">0</div></div>
+          <div class="chip-stack">
+            <div class="stack blue"><i></i><i></i><i></i></div>
+            <div class="stack red"><i></i><i></i><i></i><i></i></div>
+            <div class="stack gold"><i></i><i></i><i></i></div>
+          </div>
+          <div class="info" id="info"></div>
+          <div class="rtag" id="roundTag"></div>
+          <div class="msg" id="msg"></div>
+        </div>
+        <div id="seats"></div>
+        <div class="over" id="over">
+          <div class="ob">
+            <h3 id="overTitle"></h3>
+            <div class="meme-line" id="memeLine" style="display:none">小回忆也不知道你会生气</div>
+            <div id="showdown"></div>
+            <div class="obt" id="obBtns"></div>
+          </div>
+        </div>
+      </div>
+      <div class="bot">
+        <div class="me">
+          <div class="mav" id="meAv">我</div>
+          <div style="min-width:0">
+            <div class="mn" id="meName">你</div>
+            <div class="mch">💰 <span id="meChips">0</span></div>
+            <div class="mh" id="meHand"></div>
+          </div>
+        </div>
+        <div class="hand" id="myCards"></div>
+        <div class="acts" id="acts"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="pv-exit" id="pvExit"><button class="ghost" onclick="exitPreview()">← 返回大厅</button></div>
+
+<script>
+const U='wss://broker.emqx.io:8084/mqtt',P='zjh_41/';
+let M,cid,rc,isH=false,G=null,D=null,tm=null,dl=0,busy=false,memeDone=false,isPreview=false,pvTimer=null;
+const N=6,IC=100000,DUR=30000,NO_CMP=3;
+const nm=()=>(document.getElementById('ni').value||'').trim()||'玩家';
+const rnd=()=>String(Math.floor(1000+Math.random()*9000));
+const deck=()=>{const d=[];for(let s=0;s<4;s++)for(let r=2;r<=14;r++)d.push({rank:r,suit:s});return d};
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const RN={11:'J',12:'Q',13:'K',14:'A'},SU=['♠','♥','♣','♦'],rs=r=>RN[r]||String(r);
+const isRed=c=>c.suit===1||c.suit===3;
+function is235(c){if(!c||c.length!==3)return false;const r=c.map(x=>x.rank).sort((a,b)=>a-b),f=c[0].suit===c[1].suit&&c[1].suit===c[2].suit;return !f&&r[0]===2&&r[1]===3&&r[2]===5}
+function ev(c){
+  if(!c||c.length!==3)return{t:0,k:[2],n:'单张'};
+  const r=c.map(x=>x.rank).sort((a,b)=>b-a),f=c[0].suit===c[1].suit&&c[1].suit===c[2].suit;let st=false,hi=r[0];
+  if(r[0]-r[1]===1&&r[1]-r[2]===1){st=true;hi=r[0]}else if(r[0]===14&&r[1]===3&&r[2]===2){st=true;hi=3}
+  if(r[0]===r[1]&&r[1]===r[2])return{t:5,k:[r[0]],n:'豹子'};
+  if(f&&st)return{t:4,k:[hi],n:'顺金'};
+  if(f)return{t:3,k:r,n:'金花'};
+  if(st)return{t:2,k:[hi],n:'顺子'};
+  if(r[0]===r[1])return{t:1,k:[r[0],r[2]],n:'对子'};
+  if(r[1]===r[2])return{t:1,k:[r[1],r[0]],n:'对子'};
+  if(is235(c))return{t:0,k:[5,3,2],n:'235(吃豹子)'};
+  return{t:0,k:r,n:'单张'};
+}
+function dh(c){
+  if(!c||c.length!==3)return'';
+  const e=ev(c),r=c.map(x=>x.rank).sort((a,b)=>b-a);
+  if(e.n==='对子')return'对'+rs(e.k[0]);
+  if(e.n==='单张')return'单'+rs(r[0]);
+  if(e.n==='豹子')return'豹'+rs(e.k[0]);
+  if(e.n==='顺金')return'顺金'+rs(e.k[0]);
+  if(e.n==='顺子')return'顺'+rs(e.k[0]);
+  if(e.n==='金花')return'金花'+rs(r[0]);
+  return e.n;
+}
+function cmp(a,b){
+  const x=ev(a),y=ev(b),a2=is235(a),b2=is235(b);
+  if(a2&&y.t===5)return 1;if(b2&&x.t===5)return -1;
+  if(x.t!==y.t)return x.t-y.t;
+  const L=Math.max(x.k.length,y.k.length);
+  for(let i=0;i<L;i++){const p=x.k[i]??0,q=y.k[i]??0;if(p!==q)return p-q}
+  return 0;
+}
+
+/* ===== 音频：赌神BGM + 小回忆 ===== */
+let ac=null,mg=null,comp=null,bgmT=null,nt=0,stp=0,audioUnlocked=false,realBgmTried=false;
+let memeAudios=null;
+function initAudio(){
+  if(!ac){
+    try{
+      const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
+      ac=new C();mg=ac.createGain();mg.gain.value=1.0;
+      comp=ac.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=18;comp.ratio.value=8;comp.attack.value=0.003;comp.release.value=0.22;
+      mg.connect(comp);comp.connect(ac.destination);
+    }catch(e){return false}
+  }
+  return true;
+}
+function tone(f,t,d,g,type,slideTo){
+  if(!ac||!f)return;
+  const o=ac.createOscillator(),v=ac.createGain();
+  o.type=type||'sawtooth';o.frequency.setValueAtTime(f,t);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+d);
+  v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(g,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(v);v.connect(mg);o.start(t);o.stop(t+d+.03);
+}
+function drum(t,type){
+  if(!ac)return;
+  if(type==='kick'){
+    const o=ac.createOscillator(),v=ac.createGain();o.type='sine';
+    o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.14);
+    v.gain.setValueAtTime(.55,t);v.gain.exponentialRampToValueAtTime(.0001,t+.18);
+    o.connect(v);v.connect(mg);o.start(t);o.stop(t+.2);
+  }else{
+    const len=Math.floor(ac.sampleRate*.09),buf=ac.createBuffer(1,len,ac.sampleRate),data=buf.getChannelData(0);
+    for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*(1-i/len);
+    const src=ac.createBufferSource(),v=ac.createGain();
+    src.buffer=buf;v.gain.setValueAtTime(type==='snare'?.34:.16,t);v.gain.exponentialRampToValueAtTime(.0001,t+.09);
+    src.connect(v);v.connect(mg);src.start(t);
+  }
+}
+const MEL=[440,0,440,523.25,440,392,0,329.63,392,440,0,329.63,261.63,293.66,329.63,0,440,0,440,523.25,440,392,0,329.63,392,440,587.33,523.25,440,392,329.63,440];
+const BASS=[110,110,110,110,110,110,110,110,87.31,87.31,87.31,87.31,98,98,98,98,110,110,110,110,110,110,110,110,87.31,87.31,98,98,110,110,110,110];
+function bgmTick(){
+  if(!ac||ac.state!=='running')return;
+  while(nt<ac.currentTime+.14){
+    const i=stp%MEL.length,step=60/138/2;
+    if(MEL[i]){tone(MEL[i],nt,.2,.24,'sawtooth');tone(MEL[i]*.5,nt,.22,.12,'square')}
+    if(BASS[i])tone(BASS[i],nt,.22,.22,'triangle');
+    if(i%4===0)drum(nt,'kick');if(i%4===2)drum(nt,'snare');if(i%2===1)drum(nt,'hat');
+    nt+=step;stp++;
+  }
+}
+function startSynthBgm(){
+  if(!initAudio())return;
+  if(ac.state==='suspended')ac.resume().catch(()=>{});
+  if(!bgmT){nt=ac.currentTime+.04;bgmT=setInterval(bgmTick,35)}
+  bgmTick();
+}
+function tryRealBgmOnce(){
+  if(realBgmTried)return;realBgmTried=true;
+  try{const a=new Audio('./dushen.mp3');a.loop=true;a.volume=1;a.preload='auto';const p=a.play();if(p&&p.then)p.then(()=>{if(mg)mg.gain.value=.25}).catch(()=>{})}catch(e){}
+}
+function ensureMemeAudios(){
+  if(!memeAudios){
+    memeAudios=['./xiaohuiyi.mp3.m4a','./xiaohuiyi.mp3','./xiaohuiyi.m4a'].map(src=>{try{const a=new Audio(src);a.preload='auto';a.volume=1;return a}catch(e){return null}}).filter(Boolean);
+  }
+}
+function unlockMemeAudioOnce(){
+  ensureMemeAudios();
+  memeAudios.forEach(a=>{try{a.muted=true;const p=a.play();if(p&&p.then)p.then(()=>{a.pause();a.currentTime=0;a.muted=false}).catch(()=>{a.muted=false});else{a.pause();a.currentTime=0;a.muted=false}}catch(e){}});
+}
+function unlockAudio(){
+  if(!initAudio())return;
+  if(ac.state==='suspended')ac.resume().catch(()=>{});
+  startSynthBgm();
+  if(!audioUnlocked){audioUnlocked=true;tryRealBgmOnce();unlockMemeAudioOnce()}
+}
+['touchstart','pointerdown','click'].forEach(e=>document.addEventListener(e,unlockAudio,{passive:true}));
+document.addEventListener('WeixinJSBridgeReady',()=>{unlockAudio();try{window.WeixinJSBridge.invoke('getNetworkType',{},unlockAudio)}catch(e){}},false);
+
+function speakMemeFallback(){
+  try{if('speechSynthesis' in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('小回忆也不知道你会生气');u.lang='zh-CN';u.rate=1.05;u.pitch=1.4;u.volume=1;speechSynthesis.speak(u)}}catch(e){}
+  if(ac){const t=ac.currentTime;[[660,0,.15,.2],[523,.16,.15,.2],[392,.32,.15,.2],[262,.48,.4,.22]].forEach(a=>tone(a[0],t+a[1],a[2],a[3],'triangle'))}
+}
+function playLoseMeme(){
+  startSynthBgm();
+  if(mg)mg.gain.setTargetAtTime(0.18,ac.currentTime,0.08);
+  const m=document.getElementById('msg');if(m)m.textContent='小回忆也不知道你会生气';
+  ensureMemeAudios();let idx=0;
+  (function tryNext(){
+    if(idx>=memeAudios.length){speakMemeFallback();return}
+    const a=memeAudios[idx++];
+    try{a.muted=false;a.currentTime=0;a.volume=1;const p=a.play();if(p&&p.catch)p.catch(()=>tryNext())}catch(e){tryNext()}
+  })();
+  setTimeout(()=>{if(mg&&ac)mg.gain.setTargetAtTime(1.0,ac.currentTime,0.2)},4200);
+}
+
+/* ===== 预览局内效果 ===== */
+function startPreview(){
+  unlockAudio();
+  isPreview=true;memeDone=false;
+  const demoP={
+    id:0,name:'阿强',chips:98200,fold:false,look:true,bd:false,st:'加注',bet:160,on:true,isHost:true,
+    cards:[{rank:11,suit:1},{rank:11,suit:2},{rank:8,suit:0}]
+  };
+  const demo=[
+    demoP,
+    {id:1,name:'小美',chips:100000,fold:false,look:true,bd:false,st:'看牌',bet:80,on:true,cards:[]},
+    {id:2,name:'老王',chips:96400,fold:false,look:false,bdbd:true,st:'闷加倍',bet:160,on:true,cards:[]},
+    {id:3,name:'老李',chips:99000,fold:false,look:false,bd:false,st:'闷牌',bet:80,on:true,cards:[]},
+    {id:4,name:'老张',chips:97800,fold:false,look:true,bd:false,st:'跟注',bet:80,on:true,cards:[]},
+    {id:5,name:'阿伟(你)',chips:98520,fold:false,look:true,bd:false,st:'',bet:160,on:true,cards:[{rank:14,suit:1},{rank:13,suit:0},{rank:12,suit:3}]}
+  ];
+  D={
+    code:'8848',hn:'阿强',ph:'b',round:3,
+    ps:demo.map((p,i)=>({id:i,name:p.name,ci:null,chips:p.chips,fold:p.fold,look:p.look,bd:p.bd,st:p.st,bet:p.bet,on:true,isHost:i===0})),
+    pot:1280,cb:80,t:2,tr:18000,msg:'前3轮不能比牌，第4轮开始可开人',
+    ac:null,myId:5,myCards:demo[5].cards,myHand:'顺子 · 顺A'
+  };
+  dl=Date.now()+18000;
+  document.getElementById('pvExit').style.display='block';
+  document.getElementById('over').classList.remove('on');
+  go('game');
+  drawGame();
+  if(pvTimer)clearInterval(pvTimer);
+  pvTimer=setInterval(()=>{
+    if(!isPreview||!D)return;
+    if(D.ph==='b'){
+      const left=Math.max(0,dl-Date.now());
+      D.tr=left;
+      tick();
+      if(left<=0){
+        D.msg='老王 超时自动弃牌';
+        D.ps[2].fold=true;D.ps[2].st='超时弃牌';
+        D.t=3;dl=Date.now()+30000;D.tr=30000;
+        drawGame();
+      }
+    }
+  },500);
+  setTimeout(()=>{if(isPreview&&D&&D.ph==='b'){D.ph='o';D.tr=0;D.msg='🏆 阿强 赢得底池 1280！';drawGame();setTimeout(()=>{if(isPreview&&D.ph==='o'){showPreviewOver()}},1500)}},3500);
+}
+function showPreviewOver(){
+  const s=D;if(!s)return;
+  const ov=document.getElementById('over');
+  ov.classList.add('on');
+  document.getElementById('overTitle').textContent='🏆 阿强 赢得底池 1,280！';
+  const ml=document.getElementById('memeLine');if(ml)ml.style.display='block';
+  document.getElementById('showdown').innerHTML=
+    '<div class="sd w"><div class="sdn"><div class="ava" style="width:24px;height:24px;font-size:12px;margin:0">强</div><span>♛ 阿强</span></div>'+
+    '<div class="sdc"><div class="mini">9<span>♠</span></div><div class="mini">9<span class="red">♥</span></div><div class="mini">9<span class="red">♦</span></div></div><div class="sdh">豹9</div><div style="width:48px;text-align:right;color:#7ee0b8;font-weight:800">+1280</div></div>'+
+    '<div class="sd"><div class="sdn"><div class="ava" style="width:24px;height:24px;font-size:12px;margin:0">伟</div><span>阿伟(你)</span></div>'+
+    '<div class="sdc"><div class="mini">A<span class="red">♥</span></div><div class="mini">K<span>♠</span></div><div class="mini">Q<span class="red">♦</span></div></div><div class="sdh">顺A</div><div style="width:48px;text-align:right;color:#ffb3b3;font-weight:800">-160</div></div>'+
+    '<div class="sd f"><div class="sdn"><div class="ava" style="width:24px;height:24px;font-size:12px;margin:0">美</div><span>小美</span></div>'+
+    '<div class="sdc"><div class="mini">2<span>♣</span></div><div class="mini">7<span class="red">♦</span></div><div class="mini">J<span>♠</span></div></div><div class="sdh">弃牌</div><div style="width:48px;text-align:right;color:#ffb3b3;font-weight:800">-80</div></div>';
+  document.getElementById('obBtns').innerHTML='<button class="g" onclick="exitPreview()">返回大厅</button>';
+  playLoseMeme();
+}
+function exitPreview(){
+  isPreview=false;
+  if(pvTimer){clearInterval(pvTimer);pvTimer=null}
+  document.getElementById('pvExit').style.display='none';
+  document.getElementById('over').classList.remove('on');
+  D=null;go('lobby');
+}
+
+/* ===== MQTT / 联机逻辑 ===== */
+function mq(){return new Promise((res,rej)=>{
+  M=mqtt.connect(U,{clientId:cid,clean:true,connectTimeout:15000,reconnectPeriod:3000,keepalive:30});
+  let ok=false;
+  M.on('connect',()=>{
+    if(!ok){ok=true;res()}
+    if(rc){if(isH){M.subscribe(P+rc+'/j');M.subscribe(P+rc+'/a')}else{M.subscribe(P+rc+'/s/'+cid);M.publish(P+rc+'/j',JSON.stringify({cid,nm:nm()}))}}
+  });
+  M.on('error',e=>{if(!ok){ok=true;rej(e)}});
+  setTimeout(()=>{if(!ok){ok=true;rej(new Error('t'))}},15000);
+})}
+
+async function createRoom(){
+  if(isPreview)exitPreview();
+  unlockAudio();cid='h_'+Math.random().toString(36).slice(2,10);rc=rnd();isH=true;
+  const n0=nm();try{await mq()}catch(e){return alert('连接失败')}
+  G={ps:Array.from({length:N},(_,i)=>({id:i,n:i?('玩家'+(i+1)):n0,ci:i?null:cid,occ:!i,on:true,chips:IC,cards:[],fold:false,look:false,bd:false,st:'',bet:0})),pot:0,cb:20,t:0,ph:'w',act:0,msg:'',te:0,di:1,round:0};
+  M.subscribe(P+rc+'/j');M.subscribe(P+rc+'/a');M.on('message',onHM);
+  pub();go('room');drawRoom();
+}
+async function joinRoom(){
+  if(isPreview)exitPreview();
+  unlockAudio();
+  const c=(document.getElementById('ri').value||'').replace(/\D/g,'').slice(0,4);
+  if(!/^\d{4}$/.test(c))return alert('输入4位数字房间码');
+  rc=c;isH=false;cid='c_'+Math.random().toString(36).slice(2,10);
+  try{await mq()}catch(e){return alert('连接失败')}
+  M.subscribe(P+rc+'/s/'+cid);M.on('message',onCM);
+  M.publish(P+rc+'/j',JSON.stringify({cid,nm:nm()}));
+  setTimeout(()=>{if(!D)M.publish(P+rc+'/j',JSON.stringify({cid,nm:nm()}))},1000);
+  setTimeout(()=>{if(!D){alert('房间不存在/已满/游戏进行中');location.reload()}},8000);
+}
+function onCM(t,p){try{const d=JSON.parse(p.toString());if(t===P+rc+'/s/'+cid&&d&&d.myId!==undefined){D=d;dl=(d.ph==='b'&&d.tr>0)?Date.now()+d.tr:0;busy=false;draw()}}catch(e){}}
+
+function pub(){
+  if(!isH||!G)return;
+  const tr=(G.ph==='b')?Math.max(1000,(G.te||(Date.now()+DUR))-Date.now()):0;
+  const base={code:rc,hn:G.ps[0]?G.ps[0].n:'房主',ph:G.ph,round:G.round||0,ps:G.ps.filter(p=>p.occ).map(p=>({id:p.id,name:p.n,ci:p.ci,chips:p.chips,fold:p.fold,look:p.look,bd:!!p.bd,st:p.st,bet:p.bet,on:p.on!==false,isHost:p.id===0})),pot:G.pot,cb:G.cb,t:G.t,tr,msg:G.msg||'',ac:G.ph==='o'?G.ps.filter(p=>p.occ).map(p=>({id:p.id,name:p.n,cards:p.cards,fold:p.fold,st:p.st,bet:p.bet})):null};
+  G.ps.forEach(p=>{if(!p.occ||!p.ci)return;const rv=p.look||G.ph==='o';const priv=Object.assign({},base,{myId:p.id,myCards:rv&&p.cards.length?p.cards:null,myHand:rv&&p.cards.length?dh(p.cards):''});M.publish(P+rc+'/s/'+p.ci,JSON.stringify(priv),{retain:false})});
+  D=Object.assign({},base,{myId:0,myCards:(G.ps[0].look||G.ph==='o')&&G.ps[0].cards.length?G.ps[0].cards:null,myHand:(G.ps[0].look||G.ph==='o')&&G.ps[0].cards.length?dh(G.ps[0].cards):''});
+  dl=(G.ph==='b')?Date.now()+tr:0;busy=false;draw();
+}
+function onHM(t,p){
+  let m;try{m=JSON.parse(p.toString())}catch(e){return}
+  if(t===P+rc+'/j'){if(!G)return;const name=(m.nm||'玩家').trim().slice(0,10);let ex=G.ps.find(x=>x.ci===m.cid)||G.ps.find(x=>x.occ&&x.n===name);if(ex){ex.ci=m.cid;ex.on=true;if(ex.st==='掉线')ex.st='';pub();return}if(G.ph!=='w')return;const id=G.ps.findIndex(x=>!x.occ);if(id<0)return;Object.assign(G.ps[id],{occ:true,on:true,ci:m.cid,n:name,chips:IC,cards:[],fold:false,look:false,bd:false,st:'',bet:0});pub();return}
+  if(t===P+rc+'/a')act(m);
+}
+const callAmt=p=>p.look?G.cb:Math.ceil(G.cb/2);
+function pay(p,a){const x=Math.min(a,p.chips);p.chips-=x;p.bet+=x;G.pot+=x;return x}
+function act(m){
+  if(!G||G.ph!=='b')return;
+  const p=G.ps.find(x=>x.ci===m.cid);if(!p||!p.occ||p.fold||p.id!==G.t)return;
+  const a=m.action;
+  if(a==='look'){p.look=true;p.st='看牌';pub();return}
+  if(a==='bd'&&(p.look||p.bd)){pub();return}
+  if(a==='cmp'){if((G.round||0)<NO_CMP){G.msg='前'+NO_CMP+'轮不能比牌';pub();return}const tg=G.ps[m.target];if(!tg||!tg.occ||tg.fold||tg.id===p.id){pub();return}}
+  clearTimeout(tm);
+  if(a==='bd'){const c=callAmt(p)*2;if(p.chips<c){pay(p,callAmt(p));p.st='闷跟';after();return}pay(p,c);p.bd=true;p.st='闷加倍';G.cb*=2;G.msg=p.n+' 闷加倍！当前注 '+G.cb;after();return}
+  if(a==='call'){pay(p,callAmt(p));p.st=p.look?'跟注':'闷跟';after();return}
+  if(a==='raise'){if(p.chips<G.cb*2){pay(p,callAmt(p));p.st=p.look?'跟注':'闷跟'}else{G.cb*=2;pay(p,G.cb);p.st='加注'}after();return}
+  if(a==='fold'){p.fold=true;p.st='弃牌';after();return}
+  if(a==='cmp'){const tg=G.ps[m.target];if(p.chips<G.cb){pay(p,callAmt(p));p.st=p.look?'跟注':'闷跟';after();return}pay(p,G.cb);p.st='比牌';const r=cmp(p.cards,tg.cards);if(r>0){tg.fold=true;tg.st='比输';G.msg=p.n+' 比牌胜出，'+tg.n+' 出局'}else{p.fold=true;p.st='比输';G.msg=p.n+' 比牌失败，出局'}after();return}
+}
+function after(){G.act++;if(end())return;if(G.act>=80)return forceShow();nextT()}
+function end(){const al=G.ps.filter(p=>p.occ&&!p.fold);if(al.length===1){fin(al[0]);return true}return false}
+function fin(w){if(G.ph!=='b')return;G.ph='o';G.te=0;const a=G.pot;w.chips+=a;G.ps.forEach(p=>{if(!p.occ)return;if(p.fold)p.st='弃牌';else p.st=(p===w?'🏆赢':'')});G.msg='🏆 '+w.n+' 赢得底池 '+a+'！';clearTimeout(tm);pub()}
+function forceShow(){const al=G.ps.filter(p=>p.occ&&!p.fold);al.sort((a,b)=>cmp(b.cards,a.cards));fin(al[0])}
+function nextT(){if(!G||G.ph!=='b')return;const cur=G.t;for(let k=1;k<=N;k++){const j=(cur+k)%N,p=G.ps[j];if(p&&p.occ&&!p.fold){if(j<=cur)G.round=(G.round||0)+1;G.t=j;startT();pub();return}}G.ph='o';G.te=0;pub()}
+function onTimeout(){if(!G||G.ph!=='b')return;const left=G.te-Date.now();if(left>50){tm=setTimeout(onTimeout,left);return}const c=G.ps[G.t];if(!c||!c.occ||c.fold){nextT();return}c.fold=true;c.st='超时弃牌';G.msg=c.n+' 超时自动弃牌';after()}
+function startT(r){clearTimeout(tm);if(!G||G.ph!=='b'){if(G)G.te=0;return}let p=G.ps[G.t];if(!p||!p.occ||p.fold){let ok=false;for(let k=1;k<=N;k++){const j=(G.t+k)%N,q=G.ps[j];if(q&&q.occ&&!q.fold){G.t=j;p=q;ok=true;break}}if(!ok){G.ph='o';G.te=0;pub();return}}const ms=(typeof r==='number'&&r>0)?r:DUR;G.te=Date.now()+ms;tm=setTimeout(onTimeout,ms)}
+function start(){
+  if(!isH||!G)return;
+  const ids=G.ps.filter(p=>p.occ).map(p=>p.id);
+  if(ids.length<2)return alert('至少2人');
+  G.ps.forEach(p=>{if(p.occ&&p.chips<10)p.chips=IC});
+  const d=shuf(deck());G.pot=0;G.cb=20;G.act=0;G.round=0;
+  G.ps.forEach(p=>{if(!p.occ)return;p.cards=[d.pop(),d.pop(),d.pop()];p.fold=false;p.look=false;p.bd=false;p.st='';p.bet=0;const a=Math.min(10,p.chips);p.chips-=a;p.bet+=a;G.pot+=a});
+  G.t=ids[(G.di||0)%ids.length];G.di=((G.di||0)+1)%1000;
+  G.ph='b';G.msg='新一局开始 · 前3轮不能比牌';memeDone=false;
+  const ml=document.getElementById('memeLine');if(ml)ml.style.display='none';
+  if(mg&&ac)mg.gain.setTargetAtTime(1.0,ac.currentTime,0.15);
+  startT();pub();
+}
+function send(a,ex){if(busy)return;if(isPreview)return;if(!isH&&!(M&&M.connected)){alert('网络断开');return}busy=true;unlockAudio();const el=document.getElementById('acts');if(el)el.innerHTML='<div class="wait">已操作，等待同步…</div>';if(isH)act(Object.assign({cid,action:a},ex||{}));else M.publish(P+rc+'/a',JSON.stringify(Object.assign({cid,action:a},ex||{})));setTimeout(()=>{if(busy){busy=false;draw()}},2000)}
+function cmpPrompt(){if((D.round||0)<NO_CMP){alert('前'+NO_CMP+'轮不能比牌，第'+(NO_CMP+1)+'轮开始可开人');return}const t=D.ps.filter(p=>p.id!==D.myId&&!p.fold);document.getElementById('acts').innerHTML=t.map(x=>'<button class="b" onclick="send(\'cmp\',{target:'+x.id+'})">与'+x.name+'比牌</button>').join('')+'<button class="r" onclick="busy=false;draw()">取消</button>'}
+function copyCode(){const url=location.href.split('?')[0];const text='炸金花房间码：'+rc+'\n打开链接加入：'+url;const btn=document.getElementById('copyBtn');const done=()=>{if(btn){btn.textContent='已复制 ✓';setTimeout(()=>btn.textContent='复制邀请',1500)}};if(navigator.clipboard)navigator.clipboard.writeText(text).then(done).catch(()=>prompt('复制邀请信息',text));else prompt('复制邀请信息',text)}
+function go(v){document.querySelectorAll('.v').forEach(x=>x.classList.remove('on'));document.getElementById(v).classList.add('on')}
+
+/* 真实扑克牌渲染 */
+function cardHTML(c){
+  const red=isRed(c)?'red':'';
+  const r=rs(c.rank),s=SU[c.suit];
+  return '<div class="card">'+
+    '<div class="corner tl '+red+'"><span class="rr">'+r+'</span><span class="ss">'+s+'</span></div>'+
+    '<div class="corner br '+red+'"><span class="rr">'+r+'</span><span class="ss">'+s+'</span></div>'+
+    '<div class="mid '+red+'"><span class="mr">'+r+'</span><span class="ms">'+s+'</span></div>'+
+  '</div>';
+}
+function draw(){if(!D)return;if(D.ph==='w'||!D.ph){go('room');drawRoom();return}go('game');drawGame()}
+function pcls(n,i){const m={1:[2],2:[0,4],3:[0,2,4],4:[0,1,3,4],5:[0,1,2,3,4]};return 'p'+((m[n]||m[5])[i]??2)}
+
+function drawRoom(){
+  const st=D;if(!st)return;
+  document.getElementById('codeShow').textContent=rc;
+  document.getElementById('hostInfo').innerHTML='开房者：<b>'+(st.hn||'房主')+'</b>';
+  const ps=st.ps||[];document.getElementById('roomCount').textContent=ps.length;
+  let html=ps.map(p=>'<div class="wr"><div class="wlft"><div class="ava">'+p.name.slice(0,1)+'</div><div style="min-width:0"><div class="nm">'+(p.id===0?'♛ ':'')+p.name+(p.id===st.myId?' <span class="me-pill">你</span>':'')+'</div></div></div>'+(isH?'<button class="b" style="padding:5px 8px;font-size:10px" onclick="ren('+p.id+')">改名</button>':'')+'</div>').join('');
+  for(let i=ps.length;i<N;i++)html+='<div class="wr empty">空位 · 等待好友加入</div>';
+  document.getElementById('waitList').innerHTML=html;
+  document.getElementById('startArea').innerHTML=isH?(ps.length>=2?'<button class="g big" onclick="start()">♛ 开始游戏（'+ps.length+'人）</button>':'<div class="tip-line">等待好友加入，至少 2 人开局</div>'):'<div class="tip-line">等待房主开始游戏…</div>';
+}
+function ren(id){if(!isH||!G)return;const p=G.ps[id],v=prompt('新名字',p.n);if(!v||!v.trim())return;p.n=v.trim().slice(0,10);pub()}
+
+function drawGame(){
+  const s=D;
+  document.getElementById('potVal').textContent=s.pot;
+  document.getElementById('potVal2').textContent=s.pot;
+  document.getElementById('betVal').textContent=s.cb;
+  document.getElementById('roomTag').textContent=s.code||rc;
+  document.getElementById('hostTag').innerHTML='开房者：<b>'+s.hn+'</b><br>第 '+((s.round||0)+1)+' 轮';
+  document.getElementById('msg').textContent=s.msg||'';
+  const me=s.ps.find(p=>p.id===s.myId),ot=s.ps.filter(p=>p.id!==s.myId);
+  document.getElementById('meChips').textContent=me?me.chips:0;
+  document.getElementById('meName').textContent=me?me.name:'你';
+  document.getElementById('meAv').textContent=me?me.name.slice(0,1):'我';
+  document.getElementById('meHand').textContent=s.myHand||'';
+  document.getElementById('seats').innerHTML=ot.map((p,i)=>{
+    const t=s.t===p.id&&s.ph==='b'&&!p.fold,of=p.on===false;
+    return '<div class="seat '+pcls(ot.length,i)+' '+(t?'t':'')+' '+(p.fold?'f':'')+'">'+
+      (p.id===0?'<div class="bg">♛</div>':'')+
+      '<div class="cd"><svg viewBox="0 0 36 36"><circle class="cd-bg" cx="18" cy="18" r="15"/><circle class="cd-fg" data-p="'+p.id+'" cx="18" cy="18" r="15"/></svg><span class="cd-num" data-p="'+p.id+'">30</span></div>'+
+      '<div class="sav">'+p.name.slice(0,1)+'</div>'+
+      '<div class="nm">'+p.name+'</div>'+
+      '<div class="ch">💰 '+p.chips+'</div>'+
+      '<div class="st">'+(of?'掉线':(p.st||(p.look?'看牌':'闷牌')))+(p.bet?'·注'+p.bet:'')+'</div>'+
+      '<div class="mc"><i></i><i></i><i></i></div></div>';
+  }).join('');
+  document.getElementById('myCards').innerHTML=s.myCards?s.myCards.map(cardHTML).join(''):'<div class="card back"></div><div class="card back"></div><div class="card back"></div>';
+
+  const ov=document.getElementById('over');
+  const ml=document.getElementById('memeLine');
+  if(s.ph==='o'&&s.ac){
+    ov.classList.add('on');document.getElementById('overTitle').textContent=s.msg||'结算';
+    document.getElementById('showdown').innerHTML=s.ac.map(p=>{
+      const w=p.st==='🏆赢',d=w?'+'+s.pot:'-'+p.bet;
+      return '<div class="sd '+(p.fold?'f':'')+' '+(w?'w':'')+'"><div class="sdn"><div class="ava" style="width:24px;height:24px;font-size:12px;margin:0">'+p.name.slice(0,1)+'</div><span>'+(p.id===0?'♛ ':'')+p.name+(p.id===s.myId?'(你)':'')+'</span></div><div class="sdc">'+p.cards.map(x=>'<div class="mini">'+rs(x.rank)+'<span class="'+(isRed(x)?'red':'')+'">'+SU[x.suit]+'</span></div>').join('')+'</div><div class="sdh">'+(p.fold?'弃牌':dh(p.cards))+'</div><div style="width:48px;text-align:right;color:'+(w?'#7ee0b8':'#ffb3b3')+';font-weight:800">'+d+'</div></div>';
+    }).join('');
+    document.getElementById('obBtns').innerHTML=isPreview?'<button class="g" onclick="exitPreview()">返回大厅</button>':(isH?'<button class="g" onclick="start()">下一局</button>':'<div class="wait" style="text-align:center">等待房主开始下一局…</div>');
+    if(!memeDone){memeDone=true;if(me&&me.st!=='🏆赢'){if(ml)ml.style.display='block';playLoseMeme()}else{if(ml)ml.style.display='none'}}
+  }else{
+    ov.classList.remove('on');
+    if(ml)ml.style.display='none';
+  }
+  tick();
+  const ac2=document.getElementById('acts');
+  if(s.ph==='o'){ac2.innerHTML='';return}
+  if(isPreview){
+    const amt=me&&me.look?s.cb:Math.ceil(s.cb/2);
+    ac2.innerHTML='<button class="b" onclick="pvAct(\'look\')">看牌</button><button onclick="pvAct(\'call\')">跟注 '+amt+'</button><button class="g" onclick="pvAct(\'raise\')">加注 '+(s.cb*2)+'</button><button class="b" onclick="pvAct(\'cmp\')">比牌 '+s.cb+'</button><button class="r" onclick="pvAct(\'fold\')">弃牌</button>';
+    return;
+  }
+  if(s.ph==='b'&&s.t===s.myId&&me&&!me.fold){
+    const amt=me.look?s.cb:Math.ceil(s.cb/2);let b='';
+    if(!me.look){b+='<button class="b" onclick="send(\'look\')">看牌</button>';b+='<button onclick="send(\'call\')">闷跟 '+amt+'</button>';if(!me.bd&&me.chips>=amt*2)b+='<button class="g" onclick="send(\'bd\')">闷加倍 '+(amt*2)+'</button>'}
+    else{b+='<button onclick="send(\'call\')">跟注 '+amt+'</button>';if(me.chips>=s.cb*2)b+='<button class="g" onclick="send(\'raise\')">加注 '+(s.cb*2)+'</button>';if(s.ps.filter(p=>p.id!==s.myId&&!p.fold).length&&me.chips>=s.cb){if((s.round||0)>=NO_CMP)b+='<button class="b" onclick="cmpPrompt()">比牌 '+s.cb+'</button>';else b+='<button disabled>第4轮起比牌</button>'}}
+    b+='<button class="r" onclick="send(\'fold\')">弃牌</button>';ac2.innerHTML=b;
+  }else ac2.innerHTML='<div class="wait">'+(me&&me.fold?'你已弃牌':'等待其他玩家…')+'</div>';
+}
+function pvAct(a){
+  if(!isPreview||!D)return;
+  const me=D.ps.find(p=>p.id===D.myId);
+  if(a==='look'){me.look=true;me.st='看牌';D.msg='你已看牌：'+D.myHand;drawGame();return}
+  if(a==='call'){D.msg='你选择跟注';drawGame();return}
+  if(a==='raise'){D.cb*=2;D.msg='你加注，当前注 '+D.cb;drawGame();return}
+  if(a==='fold'){me.fold=true;me.st='弃牌';D.msg='你已弃牌';drawGame();return}
+  if(a==='cmp'){D.msg='第4轮可开人，演示模式直接展示结算';drawGame();setTimeout(()=>{D.ph='o';D.msg='🏆 阿强 赢得底池 '+D.pot+'！';drawGame();showPreviewOver()},600)}
+}
+
+function tick(){
+  if(!D)return;const s=D,el=document.getElementById('info');
+  if(s.ph!=='b'||!dl){
+    if(el)el.textContent='';
+    document.getElementById('roundTag').textContent='';
+    document.querySelectorAll('.cd-fg').forEach(x=>{x.style.opacity='0'});
+    return;
+  }
+  const rem=Math.max(0,Math.ceil((dl-Date.now())/1000)),cur=s.ps.find(p=>p.id===s.t);
+  if(el)el.innerHTML='当前：<b>'+(cur?cur.name:'')+'</b> · 倒计时 <b>'+rem+'s</b>';
+  document.getElementById('roundTag').textContent='第 '+((s.round||0)+1)+' 轮'+(s.round>=NO_CMP?' · 可开人':' · 不可比牌');
+  const frac=Math.max(0,Math.min(1,rem/30)),off=94.25*(1-frac);
+  document.querySelectorAll('.cd-fg').forEach(x=>{
+    if(Number(x.dataset.p)===s.t){x.style.strokeDashoffset=off;x.style.opacity='1';x.style.stroke=rem<=10?'#ff6b6b':'#ffd54f'}
+    else x.style.opacity='0';
+  });
+  document.querySelectorAll('.cd-num').forEach(x=>{
+    if(Number(x.dataset.p)===s.t){x.textContent=rem;x.style.color=rem<=10?'#ff9b9b':'#ffe08a'}
+  });
+}
+setInterval(tick,200);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();if(isH&&G&&G.ph==='b'&&G.te&&Date.now()>=G.te-50)onTimeout()}});
+window.addEventListener('load',()=>{if(typeof mqtt==='undefined')document.body.innerHTML='<div style="padding:60px 24px;text-align:center;color:#ffd54f">脚本加载失败，请刷新</div>'});
+</script>
+</body>
+</html>
