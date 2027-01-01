@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>炸金花 · 第五人格超级详细版</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+:root{
+  --gold:#f7c948;
+  --gold-soft:#ffe39a;
+  --glass:rgba(5,28,21,.62);
+  --line:rgba(255,225,150,.22);
+  --text:#eefaf4;
+  --muted:#9fc9b8;
+  --danger:#ff6b6b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;height:100%;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+  background:#041812;color:var(--text);overflow:hidden;user-select:none;
+  -webkit-font-smoothing:antialiased;
+}
+#app{position:relative;height:100vh;height:100dvh;overflow:hidden}
+
+/* 竖屏自动旋转横屏 */
+@media (orientation: portrait){
+  body{background:#03140f}
+  #app{
+    position:fixed;top:0;left:0;
+    width:100vh;height:100vw;
+    transform:translateX(100vw) rotate(90deg);
+    transform-origin:top left;
+  }
+}
+
+.view{
+  position:absolute;inset:0;display:none;flex-direction:column;
+  padding:10px;
+  padding-top:calc(10px + env(safe-area-inset-top));
+  padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  padding-left:calc(10px + env(safe-area-inset-left));
+  padding-right:calc(10px + env(safe-area-inset-right));
+}
+.view.active{display:flex}
+
+button{
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:12px;padding:10px 14px;
+  font-size:13px;font-weight:700;letter-spacing:.3px;
+  background:linear-gradient(180deg,#3a9b73,#246f52);
+  color:#fff;cursor:pointer;font-family:inherit;
+  box-shadow:0 4px 12px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.18);
+  transition:transform .1s ease, filter .15s ease, box-shadow .15s ease;
+}
+button:active{transform:scale(.95);filter:brightness(1.1)}
+button:disabled{opacity:.35;pointer-events:none}
+button.gold{background:linear-gradient(180deg,#ffd863,#d49b23);color:#2c1a00;border-color:rgba(255,240,180,.5)}
+button.blue{background:linear-gradient(180deg,#4d98df,#2869ab);border-color:rgba(180,220,255,.35)}
+button.warn{background:linear-gradient(180deg,#d95a52,#9e342e);border-color:rgba(255,190,185,.28)}
+button.big{width:100%;padding:13px;font-size:15px;margin:5px 0}
+button.small{padding:6px 9px;font-size:11px;border-radius:9px}
+
+/* 顶部快捷按钮 */
+.top-tools{
+  position:fixed;top:calc(8px + env(safe-area-inset-top));
+  right:calc(10px + env(safe-area-inset-right));
+  z-index:999;display:flex;gap:6px;
+}
+.tool-btn{
+  padding:6px 10px;font-size:11px;border-radius:20px;
+  background:rgba(0,0,0,.45);color:#ffe08a;border:1px solid rgba(247,201,72,.35);
+  box-shadow:0 4px 12px rgba(0,0,0,.35);backdrop-filter:blur(4px);
+}
+.tool-btn.off{color:#9fc9b8;border-color:rgba(255,255,255,.15)}
+
+/* 角色头像 */
+.char-avatar{
+  position:relative;border-radius:50%;overflow:hidden;flex-shrink:0;
+  border:1.5px solid rgba(255,255,255,.35);
+  box-shadow:0 3px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25);
+  display:flex;align-items:center;justify-content:center;
+  background:#123;
+}
+.char-avatar svg{width:100%;height:100%;display:block}
+.char-avatar .hat-badge{
+  position:absolute;top:-1px;right:-1px;
+  font-size:10px;line-height:1;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));
+}
+.char-avatar.folded{filter:grayscale(1);opacity:.5}
+.char-avatar.turn{
+  box-shadow:0 0 0 2px rgba(247,201,72,.35), 0 0 12px rgba(247,201,72,.7);
+}
+.char-avatar.hunter{filter:drop-shadow(0 0 6px rgba(255,70,70,.35))}
+
+/* 大厅 */
+#view-lobby{
+  background:
+    radial-gradient(circle at 50% 25%, rgba(40,160,115,.35), transparent 55%),
+    radial-gradient(circle at 50% 80%, rgba(0,0,0,.55), transparent 70%),
+    linear-gradient(160deg,#083326,#03140f);
+}
+.lobby-card{
+  margin:auto;width:100%;max-width:440px;
+  background:linear-gradient(180deg,rgba(9,40,30,.8),rgba(4,22,16,.94));
+  border:1px solid var(--line);
+  border-radius:20px;padding:18px 20px 16px;text-align:center;
+  box-shadow:0 18px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+}
+.logo-row{display:flex;align-items:center;justify-content:center;gap:9px;margin-bottom:4px}
+.logo-emblem{
+  width:36px;height:36px;border-radius:10px;
+  background:linear-gradient(145deg,#ffe17d,#c98a14);
+  display:flex;align-items:center;justify-content:center;
+  color:#2b1700;font-size:19px;font-weight:900;
+  box-shadow:0 4px 12px rgba(247,201,72,.35);
+}
+.lobby-card h1{
+  margin:0;font-size:24px;letter-spacing:2px;
+  background:linear-gradient(180deg,#fff7d6,#f2be42);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.sub{color:var(--muted);font-size:11px;margin:3px 0 12px;letter-spacing:.5px}
+.input-wrap{position:relative;margin-bottom:8px;text-align:left}
+.input-label{font-size:10px;color:#8fb7a7;margin:0 0 4px 4px;letter-spacing:.5px}
+#nameInput,#roomInput{
+  width:100%;padding:12px 13px;border-radius:12px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(0,0,0,.34);color:#fff;font-size:15px;
+  font-family:inherit;outline:none;text-align:center;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.35);
+}
+#nameInput:focus,#roomInput:focus{border-color:rgba(247,201,72,.65);box-shadow:0 0 0 2px rgba(247,201,72,.16)}
+#roomInput{font-size:22px;letter-spacing:8px;font-weight:800;font-variant-numeric:tabular-nums}
+#nameInput::placeholder,#roomInput::placeholder{color:#7fa697;font-size:12px;letter-spacing:1px;font-weight:400}
+.divider{
+  display:flex;align-items:center;gap:10px;
+  color:#7da695;font-size:10px;margin:10px 0 8px;
+}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:rgba(255,255,255,.1)}
+.tip-line{font-size:10px;color:#79a392;margin-top:9px;line-height:1.6}
+.lobby-links{display:flex;gap:8px;justify-content:center;margin-top:10px}
+
+/* 等待房间 */
+#view-room{
+  background:
+    radial-gradient(circle at 50% 35%, rgba(38,150,108,.28), transparent 60%),
+    linear-gradient(160deg,#083326,#03140f);
+}
+.room-wrap{flex:1;display:flex;gap:14px;align-items:center;justify-content:center;padding:6px}
+.room-panel{
+  width:40%;max-width:250px;text-align:center;
+  background:linear-gradient(180deg,rgba(9,40,30,.82),rgba(4,22,16,.94));
+  border:1px solid var(--line);border-radius:18px;padding:14px 12px;
+  box-shadow:0 14px 30px rgba(0,0,0,.45);
+}
+.room-title{font-size:11px;color:var(--muted);letter-spacing:1px}
+.room-code{
+  font-size:42px;font-weight:900;letter-spacing:10px;
+  color:var(--gold);margin:6px 0 8px;
+  text-shadow:0 0 18px rgba(247,201,72,.45);
+  font-variant-numeric:tabular-nums;
+}
+.copy-btn{width:100%;padding:8px 10px;font-size:12px;margin-bottom:8px;border-radius:10px}
+.creator-banner{
+  background:rgba(247,201,72,.12);
+  border:1px solid rgba(247,201,72,.35);
+  border-radius:10px;padding:6px 8px;
+  font-size:11px;color:#ffe6a3;text-align:center;
+}
+.creator-banner b{color:var(--gold)}
+.room-tip{font-size:10px;color:#7fa697;margin-top:6px;line-height:1.5}
+
+.room-side{width:54%;max-width:380px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.side-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);padding:0 2px}
+.side-head b{color:var(--gold)}
+.players-wait{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:44vh;padding-right:2px}
+.wait-player{
+  background:var(--glass);
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:11px;padding:6px 8px;
+  font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.wait-left{display:flex;align-items:center;gap:7px;min-width:0}
+.wait-char-info{min-width:0;text-align:left}
+.wp-name{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.wp-role{font-size:9px;color:#8fd8b9;margin-top:1px}
+.crown{font-size:13px;flex-shrink:0}
+.me-tag{
+  font-size:9px;padding:2px 5px;border-radius:6px;
+  background:rgba(126,224,184,.16);color:#8cf0c5;flex-shrink:0;
+}
+.wait-player button{padding:5px 8px;font-size:10px;border-radius:8px;flex-shrink:0}
+
+/* 牌桌 */
+#view-game{
+  padding:0;
+  background:radial-gradient(ellipse at 50% 46%, #1d946b 0%, #0d553e 46%, #041c14 100%);
+}
+.table-shell{
+  position:relative;flex:1;min-height:0;display:flex;flex-direction:column;
+  background:
+    repeating-radial-gradient(circle at 50% 48%, rgba(255,255,255,.018) 0 2px, transparent 2px 8px),
+    radial-gradient(ellipse at 50% 48%, rgba(255,255,255,.08), transparent 55%);
+}
+.table-shell:before{
+  content:"";position:absolute;inset:44px 76px 92px 76px;
+  border-radius:50% / 42%;
+  border:1.5px solid rgba(247,201,72,.2);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.25), inset 0 0 42px rgba(0,0,0,.28);
+  pointer-events:none;
+}
+.hud{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:6px 12px;
+  padding-top:calc(6px + env(safe-area-inset-top));
+  background:linear-gradient(180deg,rgba(0,0,0,.45),rgba(0,0,0,.12));
+  border-bottom:1px solid rgba(255,255,255,.07);
+  font-size:11px;color:#cde8db;z-index:8;
+}
+.hud-left{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hud-pill{
+  display:flex;align-items:center;gap:5px;
+  background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.1);
+  border-radius:20px;padding:4px 10px;font-size:10px;color:#b7d9ca;
+}
+.hud-pill b{color:var(--gold);font-size:14px;font-variant-numeric:tabular-nums}
+.hud-room{text-align:right;font-size:10px;color:#9fc9b8;line-height:1.35}
+.hud-room b{color:#ffe29a;font-weight:700}
+
+.table{position:relative;flex:1;min-height:0;overflow:hidden}
+
+/* 座位 */
+.seat{
+  position:absolute;width:96px;
+  background:linear-gradient(180deg,rgba(8,36,27,.84),rgba(3,18,13,.92));
+  border:1.5px solid rgba(255,255,255,.13);
+  border-radius:13px;padding:5px 4px 4px;
+  text-align:center;font-size:10px;
+  box-shadow:0 8px 18px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);
+  transition:transform .2s ease, opacity .2s ease, border-color .2s ease, box-shadow .2s ease;
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+}
+.seat.turn{
+  border-color:var(--gold);
+  box-shadow:0 0 0 2px rgba(247,201,72,.18), 0 0 18px rgba(247,201,72,.5), 0 8px 18px rgba(0,0,0,.42);
+  transform:translateY(-2px);
+}
+.seat.folded{opacity:.35;filter:grayscale(.85)}
+.seat.offline{opacity:.55;border-color:rgba(255,107,107,.65)}
+
+.seat-top-row{display:flex;align-items:center;justify-content:center;gap:4px;margin-bottom:2px;position:relative}
+.seat-badge{
+  position:absolute;top:-8px;right:-7px;
+  width:18px;height:18px;border-radius:50%;
+  background:linear-gradient(180deg,#ffe17d,#c98a14);
+  color:#2b1700;font-size:10px;font-weight:900;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.45);z-index:2;
+}
+.seat-countdown{
+  position:absolute;top:-8px;left:-7px;
+  min-width:22px;height:18px;padding:0 5px;border-radius:9px;
+  background:linear-gradient(180deg,#ff7269,#b9322c);
+  color:#fff;font-size:10px;font-weight:800;
+  display:none;align-items:center;justify-content:center;
+  box-shadow:0 2px 7px rgba(0,0,0,.5);
+  font-variant-numeric:tabular-nums;z-index:3;
+}
+.seat.turn .seat-countdown{display:flex}
+.seat-countdown.urgent{animation:pulse .65s infinite alternate}
+@keyframes pulse{from{transform:scale(1);filter:brightness(1)}to{transform:scale(1.12);filter:brightness(1.25)}}
+
+.seat .s-name{font-weight:800;font-size:10px;color:#f2fff9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .s-role{font-size:8.5px;color:#8fd8b9;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .s-chips{color:#82e7be;font-size:9px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+.seat .s-status{color:#ffe08a;min-height:12px;font-size:9px;font-weight:700;margin-top:1px}
+.seat .s-bet{font-size:8px;color:#ffd78a}
+.seat .mini-cards{display:flex;gap:2px;justify-content:center;margin-top:3px}
+.mini-card{
+  width:15px;height:21px;border-radius:3px;
+  background:repeating-linear-gradient(45deg,#2a70a3,#2a70a3 3px,#1b4d74 3px,#1b4d74 6px);
+  border:1px solid rgba(255,255,255,.25);
+  box-shadow:0 1px 3px rgba(0,0,0,.4);
+}
+.seat.folded .mini-card{opacity:.4}
+
+.pos-left{left:8px;top:50%;transform:translateY(-50%)}
+.pos-top-left{left:12%;top:8px}
+.pos-top{left:50%;top:6px;transform:translateX(-50%)}
+.pos-top-right{right:12%;top:8px}
+.pos-right{right:8px;top:50%;transform:translateY(-50%)}
+.seat.turn.pos-top{transform:translateX(-50%) translateY(-2px)}
+.seat.turn.pos-left,.seat.turn.pos-right{transform:translateY(-50%)}
+
+/* 中央 */
+.center-box{
+  position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+  text-align:center;width:210px;z-index:3;pointer-events:none;
+}
+.pot-plate{
+  display:inline-flex;flex-direction:column;align-items:center;
+  background:radial-gradient(circle at 50% 35%,rgba(10,44,33,.84),rgba(3,17,12,.92));
+  border:1px solid rgba(247,201,72,.35);
+  border-radius:20px;padding:7px 16px 6px;
+  box-shadow:0 8px 20px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);
+}
+.pot-label{font-size:9px;color:#9ec7b6;letter-spacing:1px}
+.pot-num{
+  font-size:21px;font-weight:900;color:var(--gold);
+  line-height:1.15;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 12px rgba(247,201,72,.35);
+}
+.bet-chip-row{display:flex;gap:6px;justify-content:center;margin-top:5px}
+.chip-pill{
+  font-size:9px;color:#aee6cf;
+  background:rgba(0,0,0,.38);
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:12px;padding:2px 8px;
+}
+.chip-pill b{color:#ffe08a;font-size:11px}
+.turn-info{
+  margin-top:8px;font-size:11px;font-weight:700;color:#ffe49c;
+  text-shadow:0 1px 4px rgba(0,0,0,.85);min-height:16px;
+}
+.turn-info b{color:#fff}
+.turn-info.urgent{color:var(--danger);animation:pulse .65s infinite alternate}
+#msg{
+  margin-top:3px;font-size:10px;color:#ffe08a;font-weight:700;
+  min-height:14px;text-shadow:0 1px 4px rgba(0,0,0,.85);
+}
+
+/* 日志小条 */
+.log-strip{
+  position:absolute;left:50%;bottom:6px;transform:translateX(-50%);
+  max-width:46%;background:rgba(0,0,0,.35);
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:9px;padding:3px 8px;
+  font-size:9px;color:#b7d9ca;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  z-index:4;pointer-events:none;
+}
+
+/* 底部自己 */
+.bottom-dock{
+  position:relative;z-index:8;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:7px 12px calc(9px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,rgba(3,19,13,.5),rgba(2,14,10,.92));
+  border-top:1px solid rgba(255,225,150,.16);
+  box-shadow:0 -8px 24px rgba(0,0,0,.35);
+}
+.me-panel{
+  width:150px;flex-shrink:0;
+  background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:12px;padding:6px 8px;
+}
+.me-row{display:flex;align-items:center;gap:7px}
+.me-info-text{min-width:0}
+.me-name{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-role{font-size:9px;color:#8fd8b9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-chips{font-size:11px;color:#7ee0b8;font-weight:800;font-variant-numeric:tabular-nums}
+.hand-badge{
+  display:inline-block;margin-top:3px;padding:1px 6px;
+  border-radius:8px;font-size:9px;font-weight:800;
+  background:rgba(247,201,72,.15);color:#ffe08a;
+  border:1px solid rgba(247,201,72,.25);min-height:15px;
+}
+
+.my-hand{flex:1;display:flex;justify-content:center;align-items:center;gap:9px;min-width:0;min-height:72px}
+.card{
+  width:48px;height:68px;background:linear-gradient(180deg,#ffffff,#f1f4f2);
+  border-radius:8px;color:#1a1a1a;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-weight:900;flex-shrink:0;
+  border:1px solid rgba(0,0,0,.12);
+  box-shadow:0 5px 12px rgba(0,0,0,.48), inset 0 1px 0 #fff;
+  transition:transform .16s ease;
+}
+.card.flip{animation:cardPop .22s ease}
+@keyframes cardPop{0%{transform:scale(.82) rotate(-2deg)}60%{transform:scale(1.06)}100%{transform:scale(1) rotate(0)}}
+.card.red{color:#cf2f2f}
+.card .r{font-size:18px;line-height:1}
+.card .s{font-size:16px;line-height:1.05}
+.card.back{
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.14) 25%,transparent 25%) 0 0/8px 8px,
+    linear-gradient(315deg,rgba(255,255,255,.14) 25%,transparent 25%) 0 0/8px 8px,
+    linear-gradient(180deg,#23689a,#16466d);
+  color:transparent;border:2px solid rgba(255,255,255,.22);
+}
+.card.small{width:20px;height:28px;border-radius:4px}
+.card.small .r{font-size:10px}
+.card.small .s{font-size:9px}
+
+.actions-wrap{width:228px;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;width:100%}
+.actions button{padding:8px 10px;font-size:11.5px;border-radius:10px}
+.wait{font-size:11px;color:#9fc9b8;text-align:right;width:100%;line-height:1.4}
+.blind-tip{font-size:9px;color:#ffbd59;text-align:right;width:100%}
+
+/* 弹层 */
+.overlay{
+  position:absolute;inset:0;z-index:30;
+  background:radial-gradient(circle at 50% 40%,rgba(16,66,49,.9),rgba(2,13,9,.96));
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+  display:none;flex-direction:column;justify-content:center;
+  padding:14px 28px;overflow:auto;
+}
+.overlay.show{display:flex}
+.overlay-card{
+  width:100%;max-width:600px;margin:0 auto;
+  background:linear-gradient(180deg,rgba(9,41,30,.94),rgba(3,19,13,.97));
+  border:1px solid var(--line);border-radius:18px;
+  padding:13px 16px;
+  box-shadow:0 20px 50px rgba(0,0,0,.55);
+}
+.overlay h3{text-align:center;color:var(--gold);margin:0 0 10px;font-size:16px;letter-spacing:.5px}
+.sd-list{width:100%}
+.sd-row{
+  display:flex;align-items:center;gap:7px;
+  padding:6px 8px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.07);
+  border-radius:10px;margin-bottom:5px;font-size:11px;
+}
+.sd-row.winner{background:rgba(247,201,72,.13);border-color:rgba(247,201,72,.42)}
+.sd-row .sd-name{width:104px;flex-shrink:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.sd-row .sd-hand{
+  color:#ffe08a;font-weight:800;margin-left:auto;font-size:10.5px;
+  background:rgba(0,0,0,.3);padding:2px 6px;border-radius:7px;
+}
+.sd-row.folded{opacity:.45}
+.sd-cards{display:flex;gap:3px}
+.overlay-btns{text-align:center;margin-top:10px}
+
+/* 规则弹窗 */
+.modal-mask{
+  position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.65);
+  display:none;align-items:center;justify-content:center;padding:20px;
+}
+.modal-mask.show{display:flex}
+.modal-box{
+  width:100%;max-width:420px;max-height:80vh;overflow:auto;
+  background:linear-gradient(180deg,#0d3b2b,#062017);
+  border:1px solid var(--line);border-radius:16px;padding:16px 18px;
+  color:var(--text);font-size:12px;line-height:1.8;
+}
+.modal-box h4{margin:0 0 8px;color:var(--gold);text-align:center}
+.modal-box ul{padding-left:18px;margin:6px 0}
+.modal-close{text-align:center;margin-top:12px}
+</style>
+</head>
+<body>
+
+<div class="top-tools">
+  <button class="tool-btn off" id="bgmBtn" onclick="toggleBgm()">🎵 音乐:关</button>
+  <button class="tool-btn off" id="sfxBtn" onclick="toggleSfx()">🔔 音效:关</button>
+  <button class="tool-btn" onclick="showRules()">📖 规则</button>
+</div>
+
+<div id="app">
+
+  <!-- 大厅 -->
+  <div id="view-lobby" class="view active">
+    <div class="lobby-card">
+      <div class="logo-row">
+        <div class="logo-emblem">♠</div>
+        <h1>炸金花</h1>
+      </div>
+      <p class="sub">第五人格角色 · 横屏牌桌 · 4位数字房间 · 最多6人</p>
+
+      <div class="input-wrap">
+        <div class="input-label">你的昵称</div>
+        <input type="nickname" id="nameInput" placeholder="点这里可自动填入微信昵称" maxlength="10" autocomplete="off">
+      </div>
+
+      <button class="gold big" onclick="createRoom()">创建房间（当房主）</button>
+      <div class="divider">或加入好友的房间</div>
+
+      <div class="input-wrap">
+        <div class="input-label">4位数字房间码</div>
+        <input id="roomInput" type="tel" inputmode="numeric" pattern="[0-9]*"
+               placeholder="输入4位数字房间码" maxlength="4" autocomplete="off"
+               oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)">
+      </div>
+      <button class="blue big" onclick="joinRoom()">加入房间</button>
+
+      <p class="tip-line">
+        进房自动随机分配第五人格角色形象<br>
+        掉线或退出后重新打开本页会自动回房并保留角色
+      </p>
+    </div>
+  </div>
+
+  <!-- 等待房间 -->
+  <div id="view-room" class="view">
+    <div class="room-wrap">
+      <div class="room-panel">
+        <div class="room-title">房 间 码</div>
+        <div class="room-code" id="roomCodeDisplay">----</div>
+        <button class="blue copy-btn" onclick="copyRoomCode()">复制房间码发微信</button>
+        <div class="creator-banner" id="creatorBanner">开房者：<b>--</b></div>
+        <div class="room-tip">好友打开同一网址后<br>输入4位数字房间码即可加入</div>
+      </div>
+
+      <div class="room-side">
+        <div class="side-head">
+          <span>已加入玩家与随机角色</span>
+          <span><b id="roomCount">1</b> / 6</span>
+        </div>
+        <div class="players-wait" id="playersWait"></div>
+        <div id="hostStartArea"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 游戏 -->
+  <div id="view-game" class="view">
+    <div class="table-shell">
+      <div class="hud">
+        <div class="hud-left">
+          <div class="hud-pill">底池 <b id="potVal">0</b></div>
+          <div class="hud-pill">当前注 <b id="betVal">0</b></div>
+          <div class="hud-pill">房间 <b id="hudRoomCode">----</b></div>
+        </div>
+        <div class="hud-room" id="hudRoom"></div>
+      </div>
+
+      <div class="table">
+        <div class="center-box">
+          <div class="pot-plate">
+            <div class="pot-label">底 池</div>
+            <div class="pot-num" id="potVal2">0</div>
+          </div>
+          <div class="bet-chip-row">
+            <span class="chip-pill">当前注 <b id="betVal2">0</b></span>
+          </div>
+          <div class="turn-info" id="turnInfo"></div>
+          <div id="msg"></div>
+        </div>
+
+        <div class="log-strip" id="logStrip"></div>
+        <div id="seatContainer"></div>
+
+        <div class="overlay" id="overlay">
+          <div class="overlay-card">
+            <h3 id="overlayTitle"></h3>
+            <div class="sd-list" id="showdown"></div>
+            <div class="overlay-btns" id="overlayBtns"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-dock">
+        <div class="me-panel">
+          <div class="me-row">
+            <div id="meAvatarSlot"></div>
+            <div class="me-info-text">
+              <div class="me-name" id="myNameDisplay">你</div>
+              <div class="me-role" id="myRoleDisplay">--</div>
+              <div class="me-chips">💰 <span id="myChips">0</span></div>
+            </div>
+          </div>
+          <div class="hand-badge" id="myHandName"></div>
+        </div>
+
+        <div class="my-hand" id="myCards"></div>
+
+        <div class="actions-wrap">
+          <div class="actions" id="actions"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 规则弹窗 -->
+<div class="modal-mask" id="rulesModal">
+  <div class="modal-box">
+    <h4>📖 炸金花规则说明</h4>
+    <ul>
+      <li><b>牌型大小：</b>豹子 &gt; 顺金 &gt; 金花 &gt; 顺子 &gt; 对子 &gt; 单张</li>
+      <li><b>235吃豹子：</b>不同花的 2、3、5 可以打败豹子，但只吃豹子，遇到其他牌型仍按单张/最小处理。</li>
+      <li><b>闷牌：</b>不看牌下注，跟注金额为当前注的一半。</li>
+      <li><b>看牌：</b>看牌后跟注需要支付当前注全额。</li>
+      <li><b>闷加倍：</b>每局每名玩家在未看牌时可用一次，支付双倍闷跟金额，并将当前注翻倍。</li>
+      <li><b>加注：</b>看牌后可将当前注翻倍，并支付翻倍后的金额。</li>
+      <li><b>比牌：</b>支付当前注，指定一名未弃牌玩家比牌，输者出局。</li>
+      <li><b>倒计时：</b>每回合 30 秒，超时自动弃牌。</li>
+      <li><b>房间：</b>4 位纯数字房间码，最多 6 人，房主为开房者。</li>
+      <li><b>掉线：</b>重新打开页面会自动回到原房间并保留角色与筹码。</li>
+    </ul>
+    <div class="modal-close">
+      <button class="gold" onclick="hideRules()">知道了</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. 第五人格风格角色池（30 位）
+   ========================================================= */
+const CHARS = [
+  {id:'gardener',   name:'园丁',     role:'求生者', icon:'🌿', c1:'#2f6b4f', c2:'#163829', hat:'strawhat',  mouth:'smile',  extra:'freckles'},
+  {id:'doctor',     name:'医生',     role:'求生者', icon:'💉', c1:'#3c7890', c2:'#1b3d4c', hat:'nurse',     mouth:'calm',   extra:'cross'},
+  {id:'lawyer',     name:'律师',     role:'求生者', icon:'📖', c1:'#6a5a48', c2:'#332a20', hat:'glasses',   mouth:'calm',   extra:'book'},
+  {id:'thief',      name:'慈善家',   role:'求生者', icon:'🔦', c1:'#8e3b35', c2:'#451a17', hat:'tophat',    mouth:'grin',   extra:'scar'},
+  {id:'factory',    name:'厂长',     role:'监管者', icon:'🦈', c1:'#4b555b', c2:'#22292d', hat:'sharkhood', mouth:'stitch', extra:'hunter'},
+  {id:'clown',      name:'小丑',     role:'监管者', icon:'🎪', c1:'#7a3c88', c2:'#3b1b44', hat:'clown',     mouth:'grin',   extra:'paint'},
+  {id:'magician',   name:'魔术师',   role:'求生者', icon:'🪄', c1:'#5a4b8c', c2:'#2a2148', hat:'tophat',    mouth:'smile',  extra:'cape'},
+  {id:'explorer',   name:'冒险家',   role:'求生者', icon:'🧭', c1:'#6e6549', c2:'#332f20', hat:'goggles',   mouth:'calm',   extra:'beard'},
+  {id:'mercenary',  name:'佣兵',     role:'求生者', icon:'🛡️', c1:'#2e5a42', c2:'#13291d', hat:'hood',      mouth:'calm',   extra:'goggles'},
+  {id:'coordinator',name:'空军',     role:'求生者', icon:'✈️', c1:'#913f3f', c2:'#451b1b', hat:'cap',       mouth:'calm',   extra:'scarf'},
+  {id:'mechanic',   name:'机械师',   role:'求生者', icon:'⚙️', c1:'#8c6b2f', c2:'#423014', hat:'goggles',   mouth:'smile',  extra:'gear'},
+  {id:'forward',    name:'前锋',     role:'求生者', icon:'🏈', c1:'#2f5f8f', c2:'#142b42', hat:'helmet',    mouth:'grin',   extra:'shoulder'},
+  {id:'blind',      name:'盲女',     role:'求生者', icon:'🕯️', c1:'#4c6b72', c2:'#212f33', hat:'blindfold', mouth:'calm',   extra:'candle'},
+  {id:'priestess',  name:'祭司',     role:'求生者', icon:'🔮', c1:'#5d3a86', c2:'#2a193d', hat:'horns',     mouth:'calm',   extra:'veil'},
+  {id:'perfumer',   name:'调香师',   role:'求生者', icon:'🌸', c1:'#8b4a70', c2:'#401f32', hat:'veil',      mouth:'smile',  extra:'flower'},
+  {id:'cowboy',     name:'牛仔',     role:'求生者', icon:'🤠', c1:'#755b35', c2:'#362917', hat:'cowboy',    mouth:'grin',   extra:'scarf'},
+  {id:'dancer',     name:'舞女',     role:'求生者', icon:'💃', c1:'#973d62', c2:'#451a2c', hat:'headpiece', mouth:'smile',  extra:'ribbon'},
+  {id:'seer',       name:'先知',     role:'求生者', icon:'🦉', c1:'#394b78', c2:'#181f35', hat:'owlhood',   mouth:'calm',   extra:'feather'},
+  {id:'embalmer',   name:'入殓师',   role:'求生者', icon:'⚰️', c1:'#56606a', c2:'#262c31', hat:'mask',      mouth:'mask',   extra:'cross'},
+  {id:'prospector', name:'勘探员',   role:'求生者', icon:'🧲', c1:'#855f35', c2:'#3c2a16', hat:'helmet',    mouth:'calm',   extra:'magnet'},
+  {id:'enchantress',name:'咒术师',   role:'求生者', icon:'💀', c1:'#583a78', c2:'#281a36', hat:'horns',     mouth:'grin',   extra:'skull'},
+  {id:'prisoner',   name:'囚徒',     role:'求生者', icon:'⛓️', c1:'#4f6680', c2:'#222d3a', hat:'stripe',    mouth:'calm',   extra:'chain'},
+  {id:'painter',    name:'画家',     role:'求生者', icon:'🎨', c1:'#94762f', c2:'#433515', hat:'beret',     mouth:'smile',  extra:'brush'},
+  {id:'psychologist',name:'心理学家',role:'求生者', icon:'🧠', c1:'#436d8a', c2:'#1d3241', hat:'glasses',   mouth:'calm',   extra:'doctor'},
+  {id:'littlegirl', name:'小女孩',   role:'求生者', icon:'🧸', c1:'#9a5a72', c2:'#462732', hat:'ribbon',    mouth:'smile',  extra:'bow'},
+  {id:'antiquarian',name:'古董商',   role:'求生者', icon:'🏮', c1:'#2e6e63', c2:'#13332d', hat:'hairpin',   mouth:'calm',   extra:'fan'},
+  {id:'composer',   name:'作曲家',   role:'求生者', icon:'🎼', c1:'#733b4e', c2:'#351a23', hat:'highcollar',mouth:'calm',   extra:'note'},
+  {id:'journalist', name:'记者',     role:'求生者', icon:'📷', c1:'#6d634a', c2:'#322d21', hat:'cap',       mouth:'smile',  extra:'camera'},
+  {id:'nightingale',name:'守夜人',   role:'监管者', icon:'🏮', c1:'#3c4f63', c2:'#19232d', hat:'lantern',   mouth:'stitch', extra:'hunter'},
+  {id:'cheerleader',name:'拉拉队员', role:'求生者', icon:'🎉', c1:'#965a2f', c2:'#442813', hat:'headpiece', mouth:'grin',   extra:'pompom'}
+];
+
+function getChar(id){
+  return CHARS.find(c => c.id === id) || CHARS[0];
+}
+function assignRandomChar(usedIds){
+  const used = new Set((usedIds || []).filter(Boolean));
+  const avail = CHARS.filter(c => !used.has(c.id));
+  const pool = avail.length ? avail : CHARS;
+  return pool[Math.floor(Math.random() * pool.length)].id;
+}
+
+/* 生成第五人格风 SVG 头像 */
+function charAvatarHTML(charId, size, extraClass){
+  const c = getChar(charId);
+  const s = size || 34;
+  const hunter = c.role === '监管者';
+  const skin = hunter ? '#d8c7c0' : '#efe6dc';
+  const eyeBg = hunter ? '#2b0d10' : '#1e2420';
+  const stitch = hunter ? '#8f2f38' : '#6b5d50';
+  const eyeGlow = hunter ? '#ff6b6b' : 'transparent';
+
+  let hatSvg = '';
+  switch(c.hat){
+    case 'strawhat':
+      hatSvg = `<path d="M12 22 Q32 8 52 22 L56 25 Q32 18 8 25Z" fill="#c9a24b" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/><path d="M20 22 Q32 12 44 22" fill="none" stroke="#8f6f2d" stroke-width="1.5"/>`;
+      break;
+    case 'nurse':
+      hatSvg = `<path d="M18 18 Q32 8 46 18 L44 25 Q32 20 20 25Z" fill="#f0f4f5" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><path d="M30 14 L34 14 L34 18 L38 18 L38 22 L34 22 L34 26 L30 26 L30 22 L26 22 L26 18 L30 18Z" fill="#c94141"/>`;
+      break;
+    case 'tophat':
+      hatSvg = `<rect x="20" y="4" width="24" height="15" rx="2" fill="#22262a"/><rect x="14" y="18" width="36" height="4" rx="2" fill="#22262a"/><rect x="20" y="14" width="24" height="3" fill="#b74343"/>`;
+      break;
+    case 'sharkhood':
+      hatSvg = `<path d="M10 24 Q16 4 32 4 Q48 4 54 24 L48 28 Q32 18 16 28Z" fill="#3f5b64" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/><path d="M22 12 L26 6 L30 12 M34 12 L38 6 L42 12" fill="none" stroke="#dcebed" stroke-width="1.2"/>`;
+      break;
+    case 'clown':
+      hatSvg = `<path d="M12 20 Q20 2 32 12 Q44 2 52 20 Q40 16 32 22 Q24 16 12 20Z" fill="#7b3f91" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/><circle cx="32" cy="9" r="3" fill="#ffd24a"/><circle cx="32" cy="40" r="3.2" fill="#d83a3a"/>`;
+      break;
+    case 'hood':
+      hatSvg = `<path d="M10 30 Q12 6 32 6 Q52 6 54 30 Q46 20 32 20 Q18 20 10 30Z" fill="#243c31"/>`;
+      break;
+    case 'goggles':
+      hatSvg = `<rect x="16" y="22" width="13" height="9" rx="4" fill="#1b1f22" stroke="#d4af37" stroke-width="1.4"/><rect x="35" y="22" width="13" height="9" rx="4" fill="#1b1f22" stroke="#d4af37" stroke-width="1.4"/><path d="M29 26 L35 26" stroke="#d4af37" stroke-width="1.6"/>`;
+      break;
+    case 'cap':
+      hatSvg = `<path d="M16 20 Q32 8 48 20 L46 25 L18 25Z" fill="#2f4a63"/><path d="M46 23 L56 26 L46 28Z" fill="#1e3040"/>`;
+      break;
+    case 'helmet':
+      hatSvg = `<path d="M14 28 Q14 10 32 10 Q50 10 50 28 L46 28 Q46 18 32 18 Q18 18 18 28Z" fill="#5d6770" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/><path d="M22 18 L42 18" stroke="#c9d1d6" stroke-width="1.5"/>`;
+      break;
+    case 'blindfold':
+      hatSvg = `<path d="M12 27 Q32 19 52 27 L50 34 Q32 26 14 34Z" fill="#2c3a3e"/><path d="M16 29 L48 29" stroke="#d9c08a" stroke-width="1.2" opacity=".5"/>`;
+      break;
+    case 'horns':
+      hatSvg = `<path d="M12 22 Q10 6 20 4 Q18 14 22 20Z" fill="#36254f"/><path d="M52 22 Q54 6 44 4 Q46 14 42 20Z" fill="#36254f"/>`;
+      break;
+    case 'veil':
+      hatSvg = `<path d="M8 32 Q10 6 32 6 Q54 6 56 32 L50 34 Q48 16 32 16 Q16 16 14 34Z" fill="rgba(255,230,240,.45)" stroke="rgba(255,255,255,.35)" stroke-width="1"/>`;
+      break;
+    case 'cowboy':
+      hatSvg = `<path d="M8 22 Q32 10 56 22 L50 26 Q32 20 14 26Z" fill="#6b4f2a"/><path d="M22 20 Q32 8 42 20Z" fill="#7e5d31"/>`;
+      break;
+    case 'headpiece':
+      hatSvg = `<path d="M16 18 Q32 8 48 18" fill="none" stroke="#ffd863" stroke-width="2"/><circle cx="18" cy="18" r="2.5" fill="#ff8eb3"/><circle cx="46" cy="18" r="2.5" fill="#ff8eb3"/>`;
+      break;
+    case 'owlhood':
+      hatSvg = `<path d="M10 30 Q10 6 32 6 Q54 6 54 30 Q44 20 32 20 Q20 20 10 30Z" fill="#2f3d5c"/><circle cx="20" cy="14" r="2" fill="#ffe08a"/><circle cx="44" cy="14" r="2" fill="#ffe08a"/>`;
+      break;
+    case 'mask':
+      hatSvg = `<path d="M18 38 Q32 44 46 38 L44 48 Q32 52 20 48Z" fill="#d8d2c6" stroke="rgba(0,0,0,.2)" stroke-width="1"/>`;
+      break;
+    case 'stripe':
+      hatSvg = `<path d="M16 18 Q32 10 48 18" fill="none" stroke="#d7dde2" stroke-width="2"/><path d="M14 24 L50 24" stroke="#8e9aa6" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+      break;
+    case 'beret':
+      hatSvg = `<path d="M16 20 Q24 8 42 10 Q52 16 48 22 Q32 18 16 20Z" fill="#b23a48"/>`;
+      break;
+    case 'ribbon':
+      hatSvg = `<path d="M16 18 L26 12 L26 24Z" fill="#e56b8a"/><path d="M48 18 L38 12 L38 24Z" fill="#e56b8a"/><circle cx="32" cy="18" r="3" fill="#ffd1df"/>`;
+      break;
+    case 'hairpin':
+      hatSvg = `<path d="M18 18 L44 12" stroke="#d9b75a" stroke-width="2"/><circle cx="46" cy="11" r="2.2" fill="#d9b75a"/>`;
+      break;
+    case 'highcollar':
+      hatS
