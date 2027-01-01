@@ -4,153 +4,200 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>炸金花 · 联机版</title>
+<title>炸金花 · 联机横屏版</title>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",Arial,sans-serif;
-  background:radial-gradient(circle at 50% 30%,#12664a,#072a1e 70%);color:#fff;overflow:hidden;user-select:none}
+  background:radial-gradient(circle at 50% 40%,#12664a,#072a1e 70%);color:#fff;overflow:hidden;user-select:none}
 #app{position:relative;height:100vh;height:100dvh;overflow:hidden}
-.view{position:absolute;inset:0;display:none;flex-direction:column;padding:12px;
-  padding-top:calc(12px + env(safe-area-inset-top));
-  padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.view{position:absolute;inset:0;display:none;flex-direction:column;padding:8px;
+  padding-top:calc(8px + env(safe-area-inset-top));
+  padding-bottom:calc(8px + env(safe-area-inset-bottom));
+  padding-left:calc(8px + env(safe-area-inset-left));
+  padding-right:calc(8px + env(safe-area-inset-right))}
 .view.active{display:flex}
 
-/* 大厅 */
-.lobby-inner{margin:auto;width:100%;max-width:320px;text-align:center}
-.lobby-inner h1{font-size:30px;margin:0 0 6px;letter-spacing:2px}
-.sub{color:#b9d8cb;font-size:13px;margin:0 0 22px}
-button{border:none;border-radius:12px;padding:13px 16px;font-size:15px;font-weight:700;
+/* 大厅：横屏居中 */
+.lobby-inner{margin:auto;width:100%;max-width:520px;text-align:center}
+.lobby-inner h1{font-size:26px;margin:0 0 4px;letter-spacing:2px}
+.sub{color:#b9d8cb;font-size:12px;margin:0 0 14px}
+button{border:none;border-radius:11px;padding:11px 14px;font-size:14px;font-weight:700;
   background:#2e7d5b;color:#fff;cursor:pointer;font-family:inherit;transition:.12s}
 button:active{transform:scale(.96)}
 button:disabled{opacity:.35}
 button.gold{background:#d9a441;color:#2b1a00}
 button.blue{background:#2c6fb5}
 button.warn{background:#b3413a}
-button.big{width:100%;padding:15px;font-size:16px;margin:5px 0}
-.divider{color:#7fa8c9;font-size:12px;margin:12px 0}
-#roomInput{width:100%;padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,.2);
-  background:rgba(0,0,0,.3);color:#fff;font-size:18px;text-align:center;letter-spacing:5px;
-  font-family:inherit;outline:none;margin-bottom:6px;text-transform:uppercase}
-#roomInput::placeholder{letter-spacing:1px;color:#7fa8c9;font-size:14px}
+button.big{width:100%;padding:13px;font-size:15px;margin:4px 0}
+.divider{color:#7fa8c9;font-size:11px;margin:8px 0}
+#roomInput,#nameInput{width:100%;padding:12px;border-radius:11px;border:1px solid rgba(255,255,255,.2);
+  background:rgba(0,0,0,.3);color:#fff;font-size:15px;text-align:center;
+  font-family:inherit;outline:none;margin-bottom:6px}
+#roomInput{font-size:17px;letter-spacing:5px;text-transform:uppercase}
+#nameInput{letter-spacing:1px}
+#roomInput::placeholder,#nameInput::placeholder{letter-spacing:1px;color:#7fa8c9;font-size:13px}
 
-/* 房间等待 */
-.room-inner{margin:auto;width:100%;max-width:340px;text-align:center}
-.room-title{font-size:13px;color:#b9d8cb}
-.room-code{font-size:40px;font-weight:800;letter-spacing:7px;color:#ffd54f;margin:6px 0 8px;
-  text-shadow:0 0 20px rgba(255,213,79,.5)}
-.room-tip{font-size:12px;color:#7fa8c9;margin:8px 0 16px}
-.players-wait{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
-.wait-player{background:rgba(0,0,0,.3);border-radius:10px;padding:10px;font-size:14px}
+/* 等待房间：横屏两栏 */
+.room-wrap{flex:1;display:flex;gap:14px;align-items:center;justify-content:center;padding:10px}
+.room-left{width:42%;text-align:center}
+.room-right{width:50%;display:flex;flex-direction:column;gap:8px}
+.room-title{font-size:12px;color:#b9d8cb}
+.room-code{font-size:36px;font-weight:800;letter-spacing:6px;color:#ffd54f;margin:4px 0 6px;
+  text-shadow:0 0 18px rgba(255,213,79,.5)}
+.room-tip{font-size:11px;color:#7fa8c9;margin:4px 0}
+.players-wait{display:flex;flex-direction:column;gap:5px;overflow:auto;max-height:52vh}
+.wait-player{background:rgba(0,0,0,.3);border-radius:9px;padding:7px 9px;font-size:13px;
+  display:flex;align-items:center;justify-content:space-between;gap:6px}
+.wait-player .wp-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wait-player button{padding:5px 8px;font-size:11px;border-radius:7px}
 
-/* 游戏 */
-.topbar{display:flex;justify-content:space-around;padding:4px 0;font-size:12px;color:#b9d8cb}
-.topbar b{color:#ffd54f;font-size:16px;margin-left:3px}
-.players{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:6px 0}
-.pcard{flex:1 1 22%;min-width:70px;background:rgba(0,0,0,.3);border-radius:10px;padding:5px 3px;
-  text-align:center;font-size:11px;border:2px solid transparent;transition:.2s}
-.pcard.turn{border-color:#ffd54f;box-shadow:0 0 10px rgba(255,213,79,.5)}
+/* 游戏：横屏布局 */
+.game-top{display:flex;justify-content:space-between;align-items:center;padding:2px 4px;font-size:11px;color:#b9d8cb}
+.game-top .stat{display:flex;gap:10px}
+.game-top b{color:#ffd54f;font-size:14px;margin-left:3px}
+.players{display:flex;gap:5px;flex-wrap:nowrap;justify-content:center;margin:4px 0;overflow-x:auto;padding-bottom:2px}
+.pcard{flex:0 0 14%;min-width:74px;max-width:100px;background:rgba(0,0,0,.3);border-radius:9px;padding:4px 3px;
+  text-align:center;font-size:10px;border:2px solid transparent;transition:.2s}
+.pcard.turn{border-color:#ffd54f;box-shadow:0 0 9px rgba(255,213,79,.5)}
 .pcard.folded{opacity:.4;filter:grayscale(1)}
-.pcard .pn{font-weight:700;font-size:12px}
+.pcard.offline{opacity:.6;border-color:#b3413a}
+.pcard .pn{font-weight:700;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pcard .pc{color:#7ee0b8}
-.pcard .ps{color:#ffd54f;min-height:13px;font-size:10px}
-#msg{text-align:center;font-size:13px;color:#ffd54f;min-height:18px;font-weight:600;margin:4px 0}
-.myarea{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
-.hand{display:flex;gap:10px;justify-content:center}
-.card{width:54px;height:76px;background:#fff;border-radius:8px;color:#222;display:flex;
+.pcard .ps{color:#ffd54f;min-height:12px;font-size:9px}
+#msg{text-align:center;font-size:12px;color:#ffd54f;min-height:16px;font-weight:600;margin:2px 0}
+
+/* 核心横屏区：左牌+操作，右结算 */
+.game-main{flex:1;display:flex;gap:10px;min-height:0}
+.left-col{flex:1.25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0}
+.right-col{flex:.85;display:flex;flex-direction:column;justify-content:center;min-width:0}
+
+.hand{display:flex;gap:8px;justify-content:center}
+.card{width:50px;height:70px;background:#fff;border-radius:7px;color:#222;display:flex;
   flex-direction:column;align-items:center;justify-content:center;font-weight:800;
   box-shadow:0 3px 8px rgba(0,0,0,.4)}
 .card.red{color:#d33}
-.card .r{font-size:19px;line-height:1}
-.card .s{font-size:17px;line-height:1.1}
+.card .r{font-size:18px;line-height:1}
+.card .s{font-size:16px;line-height:1.1}
 .card.back{background:repeating-linear-gradient(45deg,#1c5c8a,#1c5c8a 6px,#17496e 6px,#17496e 12px);color:transparent}
-.card.small{width:28px;height:40px;border-radius:4px}
-.card.small .r{font-size:12px}
-.card.small .s{font-size:11px}
+.card.small{width:26px;height:37px;border-radius:4px}
+.card.small .r{font-size:11px}
+.card.small .s{font-size:10px}
 .card.small.back{background:repeating-linear-gradient(45deg,#1c5c8a,#1c5c8a 4px,#17496e 4px,#17496e 8px)}
-.handname{color:#ffd54f;font-weight:700;font-size:14px;min-height:18px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;max-width:340px}
-.wait{font-size:13px;color:#7fa8c9;text-align:center}
-.showdown{margin-top:8px;width:100%;max-width:360px}
-.sd-row{display:flex;align-items:center;gap:5px;padding:4px 7px;background:rgba(0,0,0,.25);
-  border-radius:8px;margin-bottom:3px;font-size:12px}
-.sd-row .sd-name{width:52px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sd-row .sd-hand{color:#ffd54f;font-weight:600;margin-left:auto;font-size:11px}
+.handname{color:#ffd54f;font-weight:700;font-size:13px;min-height:16px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:92%}
+.actions button{padding:9px 11px;font-size:12px;border-radius:9px}
+.wait{font-size:12px;color:#7fa8c9;text-align:center}
+
+.showdown{width:100%;max-height:44vh;overflow:auto}
+.sd-row{display:flex;align-items:center;gap:4px;padding:3px 6px;background:rgba(0,0,0,.25);
+  border-radius:7px;margin-bottom:3px;font-size:11px}
+.sd-row .sd-name{width:48px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-row .sd-hand{color:#ffd54f;font-weight:600;margin-left:auto;font-size:10px}
 .sd-row.folded{opacity:.5}
-.sd-cards{display:flex;gap:3px}
+.sd-cards{display:flex;gap:2px}
 </style>
 </head>
 <body>
 <div id="app">
-
   <!-- 大厅 -->
   <div id="view-lobby" class="view active">
     <div class="lobby-inner">
       <h1>🃏 炸金花</h1>
-      <p class="sub">远程联机 · 和好友对战</p>
+      <p class="sub">横屏联机 · 最多6人</p>
+      <input id="nameInput" placeholder="输入你的名字（最多6字）" maxlength="6" autocomplete="off">
       <button class="gold big" onclick="createRoom()">创建房间</button>
       <div class="divider">— 或加入已有房间 —</div>
       <input id="roomInput" placeholder="输入6位房间码" maxlength="6" autocomplete="off" autocapitalize="characters">
       <button class="blue big" onclick="joinRoom()">加入房间</button>
-      <p class="sub" style="margin-top:18px;font-size:11px;line-height:1.7">
-        房主创建房间后把房间码发给好友<br>好友输入房间码即可远程加入
+      <p class="sub" style="margin-top:10px;font-size:10px;line-height:1.6">
+        房主创建房间后把房间码发给好友<br>
+        掉线后重新打开此页面可自动回到原房间
       </p>
     </div>
   </div>
 
-  <!-- 房间等待 -->
+  <!-- 等待房间 -->
   <div id="view-room" class="view">
-    <div class="room-inner">
-      <div class="room-title">房间码</div>
-      <div class="room-code" id="roomCodeDisplay">------</div>
-      <div class="room-tip">把房间码发给好友，让他们输入加入</div>
-      <div class="players-wait" id="playersWait"></div>
-      <div id="hostStartArea"></div>
+    <div class="room-wrap">
+      <div class="room-left">
+        <div class="room-title">房间码</div>
+        <div class="room-code" id="roomCodeDisplay">------</div>
+        <div class="room-tip">把房间码发给好友，让他们输入加入</div>
+      </div>
+      <div class="room-right">
+        <div class="players-wait" id="playersWait"></div>
+        <div id="hostStartArea"></div>
+      </div>
     </div>
   </div>
 
   <!-- 游戏 -->
   <div id="view-game" class="view">
-    <div class="topbar">
-      <div>底池 <b id="potVal">0</b></div>
-      <div>当前注 <b id="betVal">0</b></div>
+    <div class="game-top">
+      <div class="stat">
+        <div>底池 <b id="potVal">0</b></div>
+        <div>当前注 <b id="betVal">0</b></div>
+      </div>
+      <div id="msg"></div>
     </div>
+
     <div class="players" id="players"></div>
-    <div id="msg"></div>
-    <div class="myarea">
-      <div class="hand" id="myCards"></div>
-      <div class="handname" id="myHand"></div>
-      <div class="actions" id="actions"></div>
-      <div class="showdown" id="showdown"></div>
+
+    <div class="game-main">
+      <div class="left-col">
+        <div class="hand" id="myCards"></div>
+        <div class="handname" id="myHand"></div>
+        <div class="actions" id="actions"></div>
+      </div>
+      <div class="right-col">
+        <div class="showdown" id="showdown"></div>
+      </div>
     </div>
   </div>
-
 </div>
 
 <script>
-/* =========================================================
-   炸金花 · 远程联机版
-   技术：MQTT over WebSocket（公共 broker，无需注册）
-   房主端维护权威状态，客户端只发操作
-   ========================================================= */
-
 const MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
 const SUITS = ['♠','♥','♣','♦'];
 const RED   = new Set([1,3]);
 const RN    = {11:'J',12:'Q',13:'K',14:'A'};
 const rstr  = r => RN[r] || String(r);
+const INIT_CHIPS = 100000;
+const MAX_PLAYERS = 6;
 
 let mqttClient = null;
-const myClientId = 'c' + Math.random().toString(36).slice(2, 10);
+let clientId = '';
 let roomCode = '';
 let isHost = false;
 let hostState = null;
 let displayState = null;
 let myPlayerId = -1;
 let turnTimer = null;
-let joinedAt = 0;
 
-/* ---------------- 牌型 ---------------- */
+/* ---------- 本地持久化 ---------- */
+function saveSession(){
+  try{
+    localStorage.setItem('zjh_session', JSON.stringify({
+      roomCode, isHost, clientId, myName: getMyName()
+    }));
+  }catch(e){}
+}
+function loadSession(){
+  try{
+    const s = JSON.parse(localStorage.getItem('zjh_session') || 'null');
+    return s && s.roomCode ? s : null;
+  }catch(e){ return null; }
+}
+function clearSession(){
+  try{ localStorage.removeItem('zjh_session'); }catch(e){}
+}
+function getMyName(){
+  const el = document.getElementById('nameInput');
+  return (el && el.value.trim()) || '';
+}
+
+/* ---------- 牌型 ---------- */
 function makeDeck(){
   const d = [];
   for(let s=0;s<4;s++) for(let r=2;r<=14;r++) d.push({rank:r, suit:s});
@@ -162,6 +209,12 @@ function shuffle(a){
     [a[i],a[j]] = [a[j],a[i]];
   }
   return a;
+}
+function is235(cards){
+  if(!cards || cards.length !== 3) return false;
+  const rs = cards.map(c=>c.rank).sort((a,b)=>a-b);
+  const flush = cards[0].suit===cards[1].suit && cards[1].suit===cards[2].suit;
+  return !flush && rs[0]===2 && rs[1]===3 && rs[2]===5;
 }
 function evaluate(cards){
   const rs = cards.map(c=>c.rank).sort((a,b)=>b-a);
@@ -175,10 +228,14 @@ function evaluate(cards){
   if(straight)                       return {type:2, key:[high], name:'顺子'};
   if(rs[0]===rs[1])                  return {type:1, key:[rs[0],rs[2]], name:'对子'};
   if(rs[1]===rs[2])                  return {type:1, key:[rs[1],rs[0]], name:'对子'};
+  if(is235(cards))                   return {type:0, key:[5,3,2], name:'235(吃豹子)'};
   return {type:0, key:rs, name:'单张'};
 }
 function compareHands(a,b){
   const ea = evaluate(a), eb = evaluate(b);
+  const a235 = is235(a), b235 = is235(b);
+  if(a235 && eb.type === 5) return 1;
+  if(b235 && ea.type === 5) return -1;
   if(ea.type !== eb.type) return ea.type - eb.type;
   const len = Math.max(ea.key.length, eb.key.length);
   for(let i=0;i<len;i++){
@@ -188,47 +245,41 @@ function compareHands(a,b){
   return 0;
 }
 
-/* ---------------- MQTT 连接 ---------------- */
+/* ---------- MQTT ---------- */
 function connectMQTT(){
   return new Promise((resolve, reject) => {
     if(mqttClient && mqttClient.connected){ resolve(); return; }
-
     mqttClient = mqtt.connect(MQTT_URL, {
-      clientId: 'zjh_' + myClientId + '_' + Date.now(),
+      clientId: clientId,
       clean: true,
       connectTimeout: 15000,
       reconnectPeriod: 3000,
       keepalive: 30
     });
-
     let resolved = false;
-
     mqttClient.on('connect', () => {
       if(!resolved){ resolved = true; resolve(); }
-      // 重连后重新订阅
       if(roomCode){
         if(isHost){
           mqttClient.subscribe(`zjh/${roomCode}/join`);
           mqttClient.subscribe(`zjh/${roomCode}/action`);
         }else{
           mqttClient.subscribe(`zjh/${roomCode}/public`);
-          mqttClient.subscribe(`zjh/${roomCode}/state/${myClientId}`);
+          mqttClient.subscribe(`zjh/${roomCode}/state/${clientId}`);
         }
+        if(!isHost) publishJoin();
       }
     });
-
     mqttClient.on('error', e => {
       console.error('MQTT error', e);
       if(!resolved){ resolved = true; reject(e); }
     });
-
     setTimeout(() => {
       if(!resolved){ resolved = true; reject(new Error('timeout')); }
     }, 15000);
   });
 }
 
-/* ---------------- 房间创建/加入 ---------------- */
 function randomCode(){
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
@@ -236,9 +287,12 @@ function randomCode(){
   return s;
 }
 
+/* ---------- 建房 ---------- */
 async function createRoom(){
+  clientId = 'h_' + Math.random().toString(36).slice(2, 10);
   roomCode = randomCode();
   isHost = true;
+  const myName = getMyName() || '房主';
 
   try{
     await connectMQTT();
@@ -248,12 +302,15 @@ async function createRoom(){
   }
 
   hostState = {
-    players: [
-      {id:0, name:'房主', clientId:myClientId, occupied:true,  chips:1000, cards:[], folded:false, looked:false, status:'', bet:0},
-      {id:1, name:'玩家2', clientId:null, occupied:false, chips:1000, cards:[], folded:false, looked:false, status:'', bet:0},
-      {id:2, name:'玩家3', clientId:null, occupied:false, chips:1000, cards:[], folded:false, looked:false, status:'', bet:0},
-      {id:3, name:'玩家4', clientId:null, occupied:false, chips:1000, cards:[], folded:false, looked:false, status:'', bet:0}
-    ],
+    players: Array.from({length: MAX_PLAYERS}, (_, i) => ({
+      id:i,
+      name: i===0 ? myName : ('玩家' + (i+1)),
+      clientId: i===0 ? clientId : null,
+      occupied: i===0,
+      online: true,
+      chips: INIT_CHIPS,
+      cards:[], folded:false, looked:false, status:'', bet:0
+    })),
     pot:0, curBet:20, turn:0, phase:'waiting', actions:0, msg:''
   };
 
@@ -261,20 +318,22 @@ async function createRoom(){
   mqttClient.subscribe(`zjh/${roomCode}/action`);
   mqttClient.on('message', onHostMessage);
 
+  saveSession();
   publishAllStates();
   showView('room');
   renderRoom();
 }
 
-async function joinRoom(){
-  const code = document.getElementById('roomInput').value.trim().toUpperCase();
+/* ---------- 加入 ---------- */
+async function joinRoom(prefillCode){
+  const code = (prefillCode || document.getElementById('roomInput').value).trim().toUpperCase();
   if(!code || code.length !== 6){
     alert('请输入6位房间码');
     return;
   }
   roomCode = code;
   isHost = false;
-  joinedAt = Date.now();
+  if(!clientId) clientId = 'c_' + Math.random().toString(36).slice(2, 10);
 
   try{
     await connectMQTT();
@@ -284,46 +343,132 @@ async function joinRoom(){
   }
 
   mqttClient.subscribe(`zjh/${roomCode}/public`);
-  mqttClient.subscribe(`zjh/${roomCode}/state/${myClientId}`);
+  mqttClient.subscribe(`zjh/${roomCode}/state/${clientId}`);
   mqttClient.on('message', onClientMessage);
 
-  setTimeout(() => {
-    mqttClient.publish(`zjh/${roomCode}/join`, JSON.stringify({
-      clientId: myClientId,
-      name: '玩家'
-    }));
-  }, 400);
+  saveSession();
+  publishJoin();
 
-  // 10秒内没收到任何state则提示
   setTimeout(() => {
     if(!displayState){
-      alert('房间不存在或房主已离开，请检查房间码');
+      alert('房间不存在、已满或房主已离开，请检查房间码');
+      clearSession();
       location.reload();
     }
   }, 12000);
 }
 
-/* ---------------- 房主消息处理 ---------------- */
+function publishJoin(){
+  if(!mqttClient || !roomCode || isHost) return;
+  mqttClient.publish(`zjh/${roomCode}/join`, JSON.stringify({
+    clientId: clientId,
+    name: getMyName() || '玩家'
+  }));
+}
+
+/* ---------- 自动回房 ---------- */
+function tryAutoRejoin(){
+  const s = loadSession();
+  if(!s || !s.roomCode) return false;
+
+  const nameEl = document.getElementById('nameInput');
+  if(nameEl && s.myName) nameEl.value = s.myName;
+
+  clientId = s.clientId || ('c_' + Math.random().toString(36).slice(2, 10));
+  roomCode = s.roomCode;
+  isHost = !!s.isHost;
+
+  if(isHost){
+    if(nameEl) nameEl.value = s.myName || '房主';
+    connectMQTT().then(() => {
+      mqttClient.subscribe(`zjh/${roomCode}/join`);
+      mqttClient.subscribe(`zjh/${roomCode}/action`);
+      mqttClient.subscribe(`zjh/${roomCode}/public`);
+      mqttClient.on('message', (topic, payload) => {
+        if(topic.endsWith('/public')){
+          try{
+            const pub = JSON.parse(payload.toString());
+            if(pub && pub.players){
+              hostState = {
+                players: Array.from({length: MAX_PLAYERS}, (_, i) => {
+                  const src = pub.players.find(p => p.id === i);
+                  return {
+                    id:i,
+                    name: src ? src.name : ('玩家' + (i+1)),
+                    clientId: src && src.isHost ? clientId : (src && src.clientId ? src.clientId : null),
+                    occupied: !!src,
+                    online: src ? (src.online !== false) : true,
+                    chips: src ? src.chips : INIT_CHIPS,
+                    cards: [],
+                    folded: src ? src.folded : false,
+                    looked: src ? src.looked : false,
+                    status: src ? src.status : '',
+                    bet: src ? src.bet : 0
+                  };
+                }),
+                pot: pub.pot || 0,
+                curBet: pub.curBet || 20,
+                turn: pub.turn || 0,
+                phase: pub.phase || 'waiting',
+                actions: 0,
+                msg: pub.msg || ''
+              };
+              hostState.players[0].clientId = clientId;
+              hostState.players[0].occupied = true;
+              hostState.players[0].online = true;
+              publishAllStates();
+              showView(hostState.phase === 'waiting' ? 'room' : 'game');
+              render();
+            }
+          }catch(e){}
+        } else if(topic.endsWith('/join') || topic.endsWith('/action')){
+          onHostMessage(topic, payload);
+        }
+      });
+      saveSession();
+    }).catch(()=>{});
+    return true;
+  }
+
+  connectMQTT().then(() => {
+    mqttClient.subscribe(`zjh/${roomCode}/public`);
+    mqttClient.subscribe(`zjh/${roomCode}/state/${clientId}`);
+    mqttClient.on('message', onClientMessage);
+    publishJoin();
+  }).catch(()=>{});
+  return true;
+}
+
+/* ---------- 房主消息 ---------- */
 function onHostMessage(topic, payload){
   let msg;
   try{ msg = JSON.parse(payload.toString()); }catch(e){ return; }
 
   if(topic.endsWith('/join')){
-    if(hostState.phase !== 'waiting') return;
+    if(!hostState) return;
 
     const existing = hostState.players.find(p => p.clientId === msg.clientId);
     if(existing){
+      existing.online = true;
+      if(existing.status === '掉线') existing.status = '';
+      if(msg.name && msg.name !== '玩家' && msg.name.trim()){
+        existing.name = msg.name.trim().slice(0,6);
+      }
       publishAllStates();
+      renderRoom();
       return;
     }
+
+    if(hostState.phase !== 'waiting') return;
 
     const pid = hostState.players.findIndex(p => !p.occupied);
     if(pid < 0) return;
 
     hostState.players[pid].occupied = true;
+    hostState.players[pid].online = true;
     hostState.players[pid].clientId = msg.clientId;
-    hostState.players[pid].name = msg.name || ('玩家' + (pid + 1));
-    hostState.players[pid].chips = 1000;
+    hostState.players[pid].name = (msg.name && msg.name.trim()) ? msg.name.trim().slice(0,6) : ('玩家' + (pid + 1));
+    hostState.players[pid].chips = INIT_CHIPS;
     hostState.players[pid].folded = false;
     hostState.players[pid].looked = false;
     hostState.players[pid].status = '';
@@ -331,13 +476,26 @@ function onHostMessage(topic, payload){
 
     publishAllStates();
     renderRoom();
-  }
-  else if(topic.endsWith('/action')){
+  } else if(topic.endsWith('/action')){
     handleHostAction(msg);
   }
 }
 
-/* ---------------- 房主游戏逻辑 ---------------- */
+/* ---------- 改名 ---------- */
+function renamePlayer(pid){
+  if(!isHost || !hostState) return;
+  const p = hostState.players[pid];
+  if(!p || !p.occupied) return;
+  const name = prompt('输入新名字（最多6个字）', p.name);
+  if(!name) return;
+  const clean = name.trim().slice(0,6);
+  if(!clean) return;
+  p.name = clean;
+  publishAllStates();
+  renderRoom();
+}
+
+/* ---------- 下注 ---------- */
 function callAmount(p){
   return p.looked ? hostState.curBet : Math.ceil(hostState.curBet / 2);
 }
@@ -350,14 +508,12 @@ function pay(p, amt){
 }
 
 function handleHostAction(msg){
-  if(hostState.phase !== 'betting') return;
-
+  if(!hostState || hostState.phase !== 'betting') return;
   const player = hostState.players.find(p => p.clientId === msg.clientId);
   if(!player || !player.occupied || player.folded) return;
   if(player.id !== hostState.turn) return;
 
   clearTimeout(turnTimer);
-
   const act = msg.action;
 
   if(act === 'look'){
@@ -367,14 +523,12 @@ function handleHostAction(msg){
     startTurnTimer();
     return;
   }
-
   if(act === 'call'){
     pay(player, callAmount(player));
     player.status = player.looked ? '跟注' : '闷跟';
     afterAction();
     return;
   }
-
   if(act === 'raise'){
     if(player.chips < hostState.curBet * 2){
       pay(player, callAmount(player));
@@ -387,14 +541,12 @@ function handleHostAction(msg){
     afterAction();
     return;
   }
-
   if(act === 'fold'){
     player.folded = true;
     player.status = '弃牌';
     afterAction();
     return;
   }
-
   if(act === 'compare'){
     const target = hostState.players[msg.target];
     if(!target || !target.occupied || target.folded || target.id === player.id){
@@ -409,7 +561,6 @@ function handleHostAction(msg){
     }
     pay(player, hostState.curBet);
     player.status = '比牌';
-
     const r = compareHands(player.cards, target.cards);
     if(r > 0){
       target.folded = true;
@@ -427,10 +578,8 @@ function handleHostAction(msg){
 
 function afterAction(){
   hostState.actions++;
-
   if(checkEnd()) return;
-  if(hostState.actions >= 60){ forceShowdown(); return; }
-
+  if(hostState.actions >= 80){ forceShowdown(); return; }
   nextTurn();
 }
 
@@ -497,10 +646,9 @@ function startTurnTimer(){
   }, 30000);
 }
 
-/* ---------------- 游戏开始 ---------------- */
+/* ---------- 开局 ---------- */
 function startRound(){
   if(!isHost || !hostState) return;
-
   const activeIds = hostState.players.filter(p => p.occupied).map(p => p.id);
   if(activeIds.length < 2){
     hostState.msg = '至少需要2名玩家';
@@ -509,11 +657,10 @@ function startRound(){
   }
 
   hostState.players.forEach(p => {
-    if(p.occupied && p.chips < 10) p.chips = 1000;
+    if(p.occupied && p.chips < 10) p.chips = INIT_CHIPS;
   });
 
   const deck = shuffle(makeDeck());
-
   hostState.pot = 0;
   hostState.curBet = 20;
   hostState.actions = 0;
@@ -534,19 +681,20 @@ function startRound(){
   hostState.phase = 'betting';
   hostState.turn = activeIds[1];
   hostState.msg = '新一局开始 · 底注 10';
-
   publishAllStates();
   startTurnTimer();
 }
 
-/* ---------------- 状态发布 ---------------- */
+/* ---------- 状态发布 ---------- */
 function buildPublicState(){
   return {
     roomCode,
     phase: hostState.phase,
     players: hostState.players.filter(p => p.occupied).map(p => ({
-      id: p.id, name: p.name, chips: p.chips, folded: p.folded,
-      looked: p.looked, status: p.status, bet: p.bet
+      id: p.id, name: p.name, clientId: p.clientId,
+      chips: p.chips, folded: p.folded, looked: p.looked,
+      status: p.status, bet: p.bet, online: p.online !== false,
+      isHost: p.id === 0
     })),
     pot: hostState.pot,
     curBet: hostState.curBet,
@@ -572,33 +720,27 @@ function buildPrivateState(player){
 
 function publishAllStates(){
   if(!isHost || !hostState) return;
-
   const pub = buildPublicState();
   mqttClient.publish(`zjh/${roomCode}/public`, JSON.stringify(pub), {retain: true});
-
   hostState.players.forEach(p => {
     if(!p.occupied || !p.clientId) return;
     const priv = buildPrivateState(p);
     mqttClient.publish(`zjh/${roomCode}/state/${p.clientId}`, JSON.stringify(priv), {retain: true});
   });
-
-  // 房主本地显示
   displayState = buildPrivateState(hostState.players[0]);
   myPlayerId = 0;
   render();
 }
 
-/* ---------------- 客户端消息处理 ---------------- */
+/* ---------- 客户端消息 ---------- */
 function onClientMessage(topic, payload){
   let data;
   try{ data = JSON.parse(payload.toString()); }catch(e){ return; }
-
   if(topic.includes('/state/')){
     displayState = data;
     myPlayerId = data.myId;
     render();
   } else if(topic.endsWith('/public')){
-    // 公开状态：仅在还没有私有状态时用于等待界面
     if(!displayState || !displayState.myId){
       displayState = data;
       render();
@@ -606,13 +748,13 @@ function onClientMessage(topic, payload){
   }
 }
 
-/* ---------------- 发送操作 ---------------- */
+/* ---------- 操作 ---------- */
 function sendAction(action, extra){
   if(isHost){
-    handleHostAction(Object.assign({clientId: myClientId, action}, extra || {}));
+    handleHostAction(Object.assign({clientId: clientId, action}, extra || {}));
   }else if(mqttClient && mqttClient.connected){
     mqttClient.publish(`zjh/${roomCode}/action`,
-      JSON.stringify(Object.assign({clientId: myClientId, action}, extra || {})));
+      JSON.stringify(Object.assign({clientId: clientId, action}, extra || {})));
   }
 }
 
@@ -626,7 +768,7 @@ function comparePrompt(){
   ).join('') + `<button class="warn" onclick="render()">取消</button>`;
 }
 
-/* ---------------- 渲染 ---------------- */
+/* ---------- 渲染 ---------- */
 function showView(name){
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
@@ -640,13 +782,11 @@ function cardHTML(card, hidden, small){
 
 function render(){
   if(!displayState) return;
-
   if(displayState.phase === 'waiting' || !displayState.phase){
     showView('room');
     renderRoom();
     return;
   }
-
   showView('game');
   renderGame();
 }
@@ -654,10 +794,12 @@ function render(){
 function renderRoom(){
   const st = displayState;
   document.getElementById('roomCodeDisplay').textContent = roomCode;
-
   const players = st.players || [];
   document.getElementById('playersWait').innerHTML = players.map(p =>
-    `<div class="wait-player">${p.name}${p.id === st.myId ? ' (你)' : ''}</div>`
+    `<div class="wait-player">
+      <span class="wp-name">${p.name}${p.id === st.myId ? ' (你)' : ''}</span>
+      ${isHost ? `<button class="blue" onclick="renamePlayer(${p.id})">改名</button>` : ''}
+    </div>`
   ).join('');
 
   const area = document.getElementById('hostStartArea');
@@ -665,7 +807,7 @@ function renderRoom(){
     if(players.length >= 2){
       area.innerHTML = `<button class="gold big" onclick="startRound()">开始游戏（${players.length}人）</button>`;
     }else{
-      area.innerHTML = '<div class="room-tip">等待其他玩家加入…至少需要2人</div>';
+      area.innerHTML = `<div class="room-tip">等待其他玩家加入…至少2人（上限${MAX_PLAYERS}人）</div>`;
     }
   }else{
     area.innerHTML = '<div class="room-tip">等待房主开始游戏…</div>';
@@ -674,17 +816,17 @@ function renderRoom(){
 
 function renderGame(){
   const st = displayState;
-
   document.getElementById('potVal').textContent = st.pot;
   document.getElementById('betVal').textContent = st.curBet;
   document.getElementById('msg').textContent = st.msg || '';
 
   document.getElementById('players').innerHTML = st.players.map(p => {
     const isTurn = st.turn === p.id && st.phase === 'betting' && !p.folded;
-    return `<div class="pcard ${isTurn ? 'turn' : ''} ${p.folded ? 'folded' : ''}">
+    const offline = p.online === false;
+    return `<div class="pcard ${isTurn ? 'turn' : ''} ${p.folded ? 'folded' : ''} ${offline ? 'offline' : ''}">
       <div class="pn">${p.name}${p.id === st.myId ? ' (你)' : ''}</div>
       <div class="pc">💰${p.chips}</div>
-      <div class="ps">${p.status || ''}</div>
+      <div class="ps">${offline ? '掉线' : (p.status || '')}</div>
     </div>`;
   }).join('');
 
@@ -696,8 +838,7 @@ function renderGame(){
   if(st.myCards){
     cardsEl.innerHTML = st.myCards.map(c => cardHTML(c, false)).join('');
   }else{
-    cardsEl.innerHTML =
-      '<div class="card back"></div><div class="card back"></div><div class="card back"></div>';
+    cardsEl.innerHTML = '<div class="card back"></div><div class="card back"></div><div class="card back"></div>';
   }
   handEl.textContent = st.myHandName || '';
 
@@ -727,10 +868,8 @@ function renderGame(){
   if(st.phase === 'betting' && st.turn === st.myId){
     const me = st.players.find(p => p.id === st.myId);
     if(!me){ actionsEl.innerHTML = ''; return; }
-
     const amt = me.looked ? st.curBet : Math.ceil(st.curBet / 2);
     let btns = '';
-
     if(!me.looked){
       btns += '<button class="blue" onclick="sendAction(\'look\')">看牌</button>';
       btns += `<button onclick="sendAction('call')">闷跟 ${amt}</button>`;
@@ -751,13 +890,15 @@ function renderGame(){
   }
 }
 
-/* ---------------- 启动检查 ---------------- */
+/* ---------- 启动 ---------- */
 window.addEventListener('load', () => {
   if(typeof mqtt === 'undefined'){
     document.body.innerHTML =
       '<div style="padding:80px 24px;text-align:center;color:#ffd54f;font-size:15px;line-height:1.9">' +
       '脚本加载失败<br>请检查网络后刷新页面</div>';
+    return;
   }
+  tryAutoRejoin();
 });
 </script>
 </body>
