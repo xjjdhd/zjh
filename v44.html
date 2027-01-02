@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>炸金花 · 局内效果预览</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font:12px/1.4 -apple-system,"PingFang SC",Arial;background:#020806;color:#eefaf4;overflow:hidden;user-select:none}
+button{border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:9px 12px;font:800 12px inherit;color:#fff;background:linear-gradient(180deg,#3a9b73,#246f52);box-shadow:0 5px 12px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.22)}
+.g{background:linear-gradient(180deg,#ffd863,#d49b23);color:#2c1a00}
+.b{background:linear-gradient(180deg,#4d98df,#2869ab)}
+.r{background:linear-gradient(180deg,#d95a52,#9e342e)}
+#game{padding:0;background:radial-gradient(ellipse at 50% 45%,#1f9d70 0%,#0d5c42 44%,#052419 78%,#02100b 100%);position:absolute;inset:0;display:flex;flex-direction:column}
+.sh{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.felt{position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at 50% 48%,#ffffff05 0 2px,transparent 2px 9px),radial-gradient(ellipse at 50% 48%,#ffffff16,transparent 56%)}
+.oval{position:absolute;left:6%;right:6%;top:13%;bottom:25%;border-radius:50% / 44%;border:2px solid rgba(247,201,72,.34);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),inset 0 0 0 5px rgba(247,201,72,.06),inset 0 0 55px rgba(0,0,0,.42),0 0 34px rgba(247,201,72,.12);pointer-events:none}
+.oval:after{content:"♠";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:120px;color:rgba(255,255,255,.035);pointer-events:none}
+.hud{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;padding-top:calc(6px + env(safe-area-inset-top));background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.16));border-bottom:1px solid rgba(255,227,154,.16);font-size:11px;color:#cde8db;z-index:5}
+.hl{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:5px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:4px 10px;font-size:10px;color:#b9dccb}
+.pill b{color:#ffd54f;font-size:13px;font-variant-numeric:tabular-nums}
+.ht{text-align:right;font-size:10px;color:#9fc9b8;line-height:1.35}
+.ht b{color:#ffe39a}
+.tb{position:relative;flex:1;min-height:0;overflow:hidden;z-index:2}
+#seats{position:absolute;inset:0}
+.seat{position:absolute;width:96px;padding:5px 4px;border-radius:14px;text-align:center;background:linear-gradient(180deg,rgba(10,45,33,.88),rgba(3,19,13,.95));border:1.5px solid rgba(255,255,255,.15);box-shadow:0 9px 22px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.1);backdrop-filter:blur(5px);transition:.22s}
+.seat.t{border-color:#ffd54f;box-shadow:0 0 0 2px rgba(247,201,72,.22),0 0 22px rgba(247,201,72,.6),0 9px 22px rgba(0,0,0,.55);margin-top:-2px;animation:seatPulse 1.5s infinite alternate}
+@keyframes seatPulse{from{box-shadow:0 0 0 2px rgba(247,201,72,.16),0 0 14px rgba(247,201,72,.45),0 9px 22px #0008}
+to{box-shadow:0 0 0 3px rgba(247,201,72,.28),0 0 26px rgba(247,201,72,.78),0 9px 22px #0008}}
+.seat.f{opacity:.34;filter:grayscale(1)}
+.sav{width:36px;height:36px;border-radius:50%;margin:1px auto 2px;background:radial-gradient(circle at 35% 28%,#58cc9e,#15563f);border:2px solid rgba(255,227,154,.65);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;box-shadow:0 0 0 2px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.5)}
+.seat.t .sav{border-color:#ffd54f;box-shadow:0 0 12px rgba(247,201,72,.85),0 0 0 2px rgba(0,0,0,.35)}
+.bg{position:absolute;top:-7px;right:-6px;width:20px;height:20px;border-radius:50%;background:linear-gradient(180deg,#ffe17d,#c98a14);color:#2b1700;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 7px #000a;z-index:4}
+.cd{position:absolute;top:-11px;left:-10px;width:30px;height:30px;z-index:4;display:block}
+.cd svg{width:100%;height:100%;transform:rotate(-90deg)}
+.cd-bg{fill:rgba(0,0,0,.68);stroke:rgba(255,255,255,.16);stroke-width:3}
+.cd-fg{fill:none;stroke:#ffd54f;stroke-width:3;stroke-linecap:round;stroke-dasharray:94.25;transition:stroke-dashoffset .2s linear}
+.cd-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:#ffe08a;text-shadow:0 1px 2px #000}
+.nm{font-weight:800;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch{color:#7ee0b8;font-size:9px;font-weight:700;margin-top:1px}
+.st{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;font-size:8px;font-weight:700;color:#ffe08a;background:rgba(247,201,72,.14);border:1px solid rgba(247,201,72,.3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:88px}
+.mc{display:flex;gap:2px;justify-content:center;margin-top:3px}
+.mc i{width:14px;height:19px;border-radius:2.5px;background:repeating-linear-gradient(45deg,#2f7fb5 0 4px,#18466b 4px 8px);border:1px solid rgba(255,255,255,.35);box-shadow:0 1px 3px #0008}
+.p0{left:8px;top:58%;transform:translateY(-50%)}.p1{left:11%;top:58px}.p2{left:50%;top:52px;transform:translateX(-50%)}.p3{right:11%;top:58px}.p4{right:8px;top:58%;transform:translateY(-50%)}
+
+/* ===== 空位 ===== */
+.seat.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:78px;background:rgba(4,22,15,.38);border:1.5px dashed rgba(255,255,255,.16);box-shadow:none;backdrop-filter:none;animation:emptyPulse 2.4s ease-in-out infinite}
+@keyframes emptyPulse{0%,100%{border-color:rgba(255,255,255,.14)}50%{border-color:rgba(247,201,72,.4)}}
+.es-plus{font-size:20px;line-height:1;color:rgba(255,255,255,.3);font-weight:300}
+.es-txt{font-size:9px;font-weight:800;color:rgba(255,255,255,.34);margin-top:3px}
+.es-sub{font-size:8px;color:rgba(255,255,255,.2);margin-top:1px}
+
+/* ===== 踢人按钮 ===== */
+.kick{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);padding:2px 9px;font-size:9px;font-weight:900;border-radius:9px;background:linear-gradient(180deg,#e0584f,#9e342e);border:1px solid rgba(255,255,255,.45);color:#fff;box-shadow:0 3px 8px rgba(0,0,0,.55);z-index:6;white-space:nowrap;animation:kickIn .22s ease-out}
+@keyframes kickIn{from{opacity:0;transform:translateX(-50%) scale(.7)}to{opacity:1;transform:translateX(-50%) scale(1)}}
+
+.cen{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;width:215px;z-index:3;pointer-events:none}
+.pot{display:inline-flex;flex-direction:column;align-items:center;background:radial-gradient(circle at 50% 28%,rgba(14,58,43,.92),rgba(3,16,11,.96));border:1.5px solid rgba(247,201,72,.55);border-radius:22px;padding:8px 22px 7px;box-shadow:0 12px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14),0 0 24px rgba(247,201,72,.12)}
+.pl{font-size:9px;color:#9ec7b6;letter-spacing:2.5px}
+.pn{font-size:27px;font-weight:900;color:#ffd54f;line-height:1.1;text-shadow:0 0 16px rgba(247,201,72,.55);font-variant-numeric:tabular-nums}
+.chips{display:flex;justify-content:center;align-items:flex-end;gap:4px;margin-top:5px;height:12px}
+.chips i{width:19px;height:7px;border-radius:50%;border:1px solid rgba(255,255,255,.55);box-shadow:0 2px 0 rgba(0,0,0,.45)}
+.c1{background:#c9342c}.c2{background:#d9a441}.c3{background:#2c6fb5}
+.info{margin-top:8px;font-size:11px;font-weight:800;color:#ffe49c;text-shadow:0 1px 5px #000}
+.info b{color:#fff}
+.rtag{display:inline-block;margin-top:3px;padding:2px 9px;border-radius:10px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);font-size:9px;color:#b7d9ca}
+.msg{color:#ffb26b;font-size:10px;min-height:14px;font-weight:800;text-shadow:0 1px 4px #000}
+.bot{position:relative;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 14px calc(9px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(3,20,14,.5),rgba(1,12,8,.97));border-top:1px solid rgba(255,227,154,.22);box-shadow:0 -12px 32px rgba(0,0,0,.48)}
+.me{width:160px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);border-radius:13px;padding:6px 8px}
+.mav{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ffd863,#b87910);color:#2b1700;font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid rgba(255,245,200,.65)}
+.mn{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mch{font-size:10px;color:#7ee0b8;font-weight:800;margin-top:1px}
+.mh{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;font-size:9px;font-weight:800;color:#ffe08a;background:rgba(247,201,72,.16);border:1px solid rgba(247,201,72,.35)}
+.hand{flex:1;display:flex;justify-content:center;gap:10px;align-items:center;min-height:80px}
+.card{width:58px;height:80px;border-radius:9px;background:linear-gradient(180deg,#ffffff,#eef2f0);border:1px solid rgba(0,0,0,.16);box-shadow:0 8px 18px rgba(0,0,0,.65),inset 0 1px 0 #fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;color:#000;line-height:1.05}
+.card .r{font-size:24px;color:#000}
+.card .s{font-size:24px;color:#000;margin-top:1px}
+.card .s.red{color:#d32f2f}
+.back{background:repeating-linear-gradient(45deg,#256ea0 0 5px,#154266 5px 10px);border:2px solid rgba(255,255,255,.3);color:transparent}
+.acts{width:235px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acts button{padding:8px 10px;font-size:11px;border-radius:10px}
+.over{position:absolute;inset:0;z-index:20;background:rgba(2,13,9,.96);backdrop-filter:blur(6px);display:none;flex-direction:column;justify-content:center;padding:14px 22px;overflow:auto}
+.over.on{display:flex}
+.ob{width:100%;max-width:590px;margin:auto;background:linear-gradient(180deg,rgba(12,52,39,.97),rgba(4,21,15,.99));border:1px solid rgba(255,227,154,.4);border-radius:20px;padding:15px 16px}
+.ob h3{text-align:center;color:#ffd54f;margin:0 0 9px;font-size:18px}
+.meme-line{text-align:center;color:#ff9f43;font-size:13px;font-weight:900;margin:-3px 0 10px}
+.sd{display:flex;align-items:center;gap:7px;padding:6px 8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:11px;margin-bottom:5px;font-size:11px}
+.sd.w{background:rgba(247,201,72,.18);border-color:rgba(247,201,72,.6)}
+.sd.f{opacity:.45}
+.sdn{width:110px;display:flex;align-items:center;gap:5px}
+.sdc{display:flex;gap:3px}
+.mini{width:23px;height:33px;background:#fff;border-radius:3px;color:#000;font-size:11px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #bbb}
+.sdh{margin-left:auto;color:#ffe08a;font-weight:800}
+.obt{text-align:center;margin-top:10px}
+.preview-bar{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:min(94vw,460px)}
+.preview-bar button{padding:7px 10px;font-size:10px;border-radius:18px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.2)}
+.preview-bar button.on{background:linear-gradient(180deg,#ffd863,#d49b23);color:#2c1a00;border-color:rgba(255,255,255,.55)}
+/* 全局 toast */
+#toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.9);background:rgba(0,0,0,.86);border:1px solid rgba(255,227,154,.5);border-radius:14px;padding:10px 20px;font-size:12px;font-weight:800;color:#ffe39a;z-index:60;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+@media(orientation:portrait){
+  .bot{flex-wrap:wrap;gap:7px;padding:7px 10px calc(9px + env(safe-area-inset-bottom))}
+  .me{width:calc(50% - 5px)}
+  .acts{width:calc(50% - 5px);justify-content:flex-end}
+  .hand{order:3;flex:1 1 100%;min-height:76px}
+  .seat{width:80px}
+  .p0{left:4px;top:62%}.p4{right:4px;top:62%}
+  .p1{left:5%;top:56px}.p3{right:5%;top:56px}.p2{top:50px}
+  .cen{top:40%;width:175px}
+  .pn{font-size:22px}
+  .preview-bar{bottom:calc(155px + env(safe-area-inset-bottom))}
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <div class="sh">
+    <div class="felt"></div>
+    <div class="oval"></div>
+    <div class="hud">
+      <div class="hl">
+        <div class="pill">底池 <b>1,280</b></div>
+        <div class="pill">当前注 <b>80</b></div>
+        <div class="pill">房间 <b>8848</b></div>
+      </div>
+      <div class="ht">开房者：<b>阿强</b><br>第 4 轮</div>
+    </div>
+
+    <div class="tb">
+      <div class="cen">
+        <div class="pot"><div class="pl">底 池</div><div class="pn">1,280</div></div>
+        <div class="chips"><i class="c3"></i><i class="c1"></i><i class="c2"></i><i class="c1"></i><i class="c3"></i></div>
+        <div class="info" id="cenInfo">当前：<b>老王</b> · 倒计时 <b id="cenRem">18s</b></div>
+        <div class="rtag">第 4 轮 · 可开人</div>
+        <div class="msg">前3 轮不能比牌，第4 轮开始可开人</div>
+      </div>
+      <!-- 座位由 JS 动态渲染 -->
+      <div id="seats"></div>
+    </div>
+
+    <div class="bot">
+      <div class="me">
+        <div class="mav">我</div>
+        <div>
+          <div class="mn">阿伟</div>
+          <div class="mch">💰 98,520</div>
+          <div class="mh">顺子 · 顺K</div>
+        </div>
+      </div>
+      <div class="hand">
+        <div class="card"><span class="r">A</span><span class="s red">♥</span></div>
+        <div class="card"><span class="r">K</span><span class="s">♠</span></div>
+        <div class="card"><span class="r">Q</span><span class="s red">♦</span></div>
+      </div>
+      <div class="acts">
+        <button>跟注 80</button>
+        <button class="g">加注 160</button>
+        <button class="b">比牌 80</button>
+        <button class="r">弃牌</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结算效果 -->
+  <div class="over" id="over">
+    <div class="ob">
+      <h3>🏆 老王 赢得底池 1,280！</h3>
+      <div class="meme-line">小回忆也不知道你会生气</div>
+      <div class="sd w">
+        <div class="sdn"><div class="sav" style="width:24px;height:24px;font-size:12px;margin:0">王</div><span>♛老王</span></div>
+        <div class="sdc">
+          <div class="mini">9<span>♠</span></div>
+          <div class="mini">9<span style="color:#d32f2f">♥</span></div>
+          <div class="mini">9<span style="color:#d32f2f">♦</span></div>
+        </div>
+        <div class="sdh">豹9</div>
+        <div style="width:48px;text-align:right;color:#7ee0b8;font-weight:800">+1280</div>
+      </div>
+      <div class="sd">
+        <div class="sdn"><div class="sav" style="width:24px;height:24px;font-size:12px;margin:0">我</div><span>阿伟(你)</span></div>
+        <div class="sdc">
+          <div class="mini">A<span style="color:#d32f2f">♥</span></div>
+          <div class="mini">K<span>♠</span></div>
+          <div class="mini">Q<span style="color:#d32f2f">♦</span></div>
+        </div>
+        <div class="sdh">顺K</div>
+        <div style="width:48px;text-align:right;color:#ffb3b3;font-weight:800">-160</div>
+      </div>
+      <div class="sd f">
+        <div class="sdn"><div class="sav" style="width:24px;height:24px;font-size:12px;margin:0">美</div><span>小美</span></div>
+        <div class="sdc">
+          <div class="mini">2<span>♣</span></div>
+          <div class="mini">7<span style="color:#d32f2f">♦</span></div>
+          <div class="mini">J<span>♠</span></div>
+        </div>
+        <div class="sdh">弃牌</div>
+        <div style="width:48px;text-align:right;color:#ffb3b3;font-weight:800">-80</div>
+      </div>
+      <div class="obt"><button class="g" onclick="toggleOver()">返回牌桌</button></div>
+    </div>
+  </div>
+
+  <div class="preview-bar">
+    <button onclick="toggleOver()">看结算效果</button>
+    <button id="btnKick" onclick="toggleKick()">👑 房主管理</button>
+    <button onclick="simJoin()">🚪 模拟中途加入</button>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<script>
+/* ============================================================
+   状态数据
+   ============================================================ */
+const SEAT_KEYS = ['p0','p1','p2','p3','p4'];
+
+const state = {
+  owner: '阿强',
+  allowJoin: true,
+  pot: 1280,
+  curBet: 80,
+  round: 4,
+  players: {
+    p0: { name:'阿强', avatar:'强', chips:98200, status:'加注·注160', cards:3, turn:false, owner:true },
+    p1: { name:'小美', avatar:'美', chips:100000, status:'看牌', cards:3, turn:false },
+    p2: { name:'老王', avatar:'王', chips:96400, status:'思考中', cards:3, turn:true },
+    p3: { name:'老李', avatar:'李', chips:99000, status:'闷牌', cards:3, turn:false },
+    p4: { name:'老张', avatar:'张', chips:97800, status:'跟注·注80', cards:3, turn:false },
+  }
+};
+
+let kickMode = false;
+let sec = 18;
+
+const fmt = n => n.toLocaleString('en-US');
+
+/* ============================================================
+   Toast
+   ============================================================ */
+let toastTimer;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1800);
+}
+
+/* ============================================================
+   座位渲染
+   ============================================================ */
+function seatInner(key){
+  const p = state.players[key];
+  if(!p){
+    return `<div class="es-plus">＋</div>
+            <div class="es-txt">空位</div>
+            <div class="es-sub">可加入</div>`;
+  }
+  let h = '';
+  if(p.owner) h += `<div class="bg">♛</div>`;
+  if(p.turn){
+    h += `<div class="cd">
+            <svg viewBox="0 0 36 36">
+              <circle class="cd-bg" cx="18" cy="18" r="15"/>
+              <circle class="cd-fg" id="ring" cx="18" cy="18" r="15"/>
+            </svg>
+            <span class="cd-num" id="ringNum">${sec}</span>
+          </div>`;
+  }
+  h += `<div class="sav">${p.avatar}</div>`;
+  h += `<div class="nm">${p.name}</div>`;
+  h += `<div class="ch">💰 ${fmt(p.chips)}</div>`;
+  h += `<div class="st">${p.status}</div>`;
+  h += `<div class="mc">${'<i></i>'.repeat(Math.max(0, p.cards || 0))}</div>`;
+  if(kickMode && !p.owner){
+    h += `<button class="kick" data-kick="${key}">踢出</button>`;
+  }
+  return h;
+}
+
+function renderSeats(){
+  const layer = document.getElementById('seats');
+  layer.innerHTML = '';
+  SEAT_KEYS.forEach(key => {
+    const p = state.players[key];
+    const el = document.createElement('div');
+    el.className = 'seat ' + key
+      + (p && p.turn ? ' t' : '')
+      + (p ? '' : ' empty');
+    el.dataset.seat = key;
+    el.innerHTML = seatInner(key);
+    layer.appendChild(el);
+  });
+  updateCenter();
+  updateRing();
+}
+
+function updateCenter(){
+  const turnKey = Object.keys(state.players).find(k => state.players[k].turn);
+  const info = document.getElementById('cenInfo');
+  if(info){
+    info.innerHTML = turnKey
+      ? `当前：<b>${state.players[turnKey].name}</b> · 倒计时 <b id="cenRem">${sec}s</b>`
+      : `等待玩家行动…`;
+  }
+}
+
+/* ============================================================
+   倒计时圆环
+   ============================================================ */
+function updateRing(){
+  const ring = document.getElementById('ring');
+  const ringNum = document.getElementById('ringNum');
+  const cenRem = document.getElementById('cenRem');
+  if(ringNum) ringNum.textContent = sec;
+  if(cenRem) cenRem.textContent = sec + 's';
+  if(ring){
+    const frac = Math.max(0, Math.min(1, sec / 30));
+    ring.style.strokeDashoffset = (94.25 * (1 - frac)).toFixed(1);
+    ring.style.stroke = sec <= 10 ? '#ff6b6b' : '#ffd54f';
+  }
+  if(ringNum) ringNum.style.color = sec <= 10 ? '#ff9b9b' : '#ffe08a';
+}
+
+setInterval(() => {
+  sec--;
+  if(sec < 0) sec = 30;
+  updateRing();
+}, 1000);
+
+/* ============================================================
+   房主踢人
+   ============================================================ */
+function toggleKick(){
+  kickMode = !kickMode;
+  document.getElementById('btnKick').classList.toggle('on', kickMode);
+  renderSeats();
+  toast(kickMode
+    ? '👑 房主管理模式：点击座位下方「踢出」'
+    : '已退出房主管理模式');
+}
+
+function kickPlayer(key){
+  const p = state.players[key];
+  if(!p) return;
+  if(p.owner){
+    toast('❌ 房主不能被踢出');
+    return;
+  }
+  delete state.players[key];
+  // 如果被踢的是当前行动者，把行动权交给下一位
+  if(p.turn){
+    const next = Object.keys(state.players)[0];
+    if(next) state.players[next].turn = true;
+  }
+  renderSeats();
+  toast(`👑 ${state.owner} 将 ${p.name} 踢出了房间`);
+}
+
+/* ============================================================
+   中途加入
+   ============================================================ */
+const JOIN_POOL = [
+  { name:'阿飞', avatar:'飞' },
+  { name:'小李', avatar:'李' },
+  { name:'老K', avatar:'K' },
+  { name:'阿龙', avatar:'龙' },
+  { name:'小七', avatar:'七' },
+  { name:'大鹏', avatar:'鹏' },
+  { name:'阿彪', avatar:'彪' },
+  { name:'小辣椒', avatar:'椒' },
+];
+let joinIdx = 0;
+
+function simJoin(){
+  if(!state.allowJoin){
+    toast('房主已关闭「中途加入」');
+    return;
+  }
+  const empty = SEAT_KEYS.filter(k => !state.players[k]);
+  if(!empty.length){
+    toast('房间已满 · 需先有人离场');
+    return;
+  }
+  const key = empty[0];
+  const info = JOIN_POOL[joinIdx % JOIN_POOL.length];
+  joinIdx++;
+  state.players[key] = {
+    name: info.name,
+    avatar: info.avatar,
+    chips: 95000 + Math.floor(Math.random() * 8000),
+    status: '刚加入 · 下局发牌',
+    cards: 3,
+    turn: false,
+  };
+  renderSeats();
+  toast(`🎉 ${info.name} 中途加入了房间`);
+}
+
+/* ============================================================
+   事件委托：座位上的踢人按钮
+   ============================================================ */
+document.getElementById('seats').addEventListener('click', e => {
+  const btn = e.target.closest('.kick');
+  if(btn) kickPlayer(btn.dataset.kick);
+});
+
+/* ============================================================
+   结算面板
+   ============================================================ */
+function toggleOver(){
+  document.getElementById('over').classList.toggle('on');
+}
+
+/* ============================================================
+   启动
+   ============================================================ */
+renderSeats();
+updateRing();
+</script>
+</body>
+</html>
