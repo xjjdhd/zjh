@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>炸金花 · 局内效果预览</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font:12px/1.4 -apple-system,"PingFang SC",Arial;background:#020806;color:#eefaf4;overflow:hidden;user-select:none}
+button{border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:9px 12px;font:800 12px inherit;color:#fff;background:linear-gradient(180deg,#3a9b73,#246f52);box-shadow:0 5px 12px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.22);cursor:pointer}
+.g{background:linear-gradient(180deg,#ffd863,#d49b23);color:#2c1a00}
+.b{background:linear-gradient(180deg,#4d98df,#2869ab)}
+.r{background:linear-gradient(180deg,#d95a52,#9e342e)}
+#game{padding:0;background:radial-gradient(ellipse at 50% 45%,#1f9d70 0%,#0d5c42 44%,#052419 78%,#02100b 100%);position:absolute;inset:0;display:flex;flex-direction:column}
+.sh{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.felt{position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at 50% 48%,#ffffff05 0 2px,transparent 2px 9px),radial-gradient(ellipse at 50% 48%,#ffffff16,transparent 56%)}
+.oval{position:absolute;left:6%;right:6%;top:13%;bottom:25%;border-radius:50% / 44%;border:2px solid rgba(247,201,72,.34);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),inset 0 0 0 5px rgba(247,201,72,.06),inset 0 0 55px rgba(0,0,0,.42),0 0 34px rgba(247,201,72,.12);pointer-events:none}
+.oval:after{content:"♠";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:120px;color:rgba(255,255,255,.035);pointer-events:none}
+
+/* ===== HUD ===== */
+.hud{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;padding-top:calc(6px + env(safe-area-inset-top));background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,.16));border-bottom:1px solid rgba(255,227,154,.16);font-size:11px;color:#cde8db;z-index:5}
+.hl{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:5px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:4px 10px;font-size:10px;color:#b9dccb}
+.pill b{color:#ffd54f;font-size:13px;font-variant-numeric:tabular-nums}
+.hright{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.hudbtn{padding:5px 10px;border-radius:14px;font-size:10px;font-weight:800;line-height:1.2;color:#ffe39a;background:rgba(0,0,0,.5);border:1px solid rgba(255,227,154,.35);box-shadow:none}
+.hudbtn:active{transform:scale(.96)}
+.ht{text-align:right;font-size:10px;color:#9fc9b8;line-height:1.35}
+.ht b{color:#ffe39a}
+
+/* ===== 牌桌 ===== */
+.tb{position:relative;flex:1;min-height:0;overflow:hidden;z-index:2}
+.seat{position:absolute;width:96px;padding:5px 4px;border-radius:14px;text-align:center;background:linear-gradient(180deg,rgba(10,45,33,.88),rgba(3,19,13,.95));border:1.5px solid rgba(255,255,255,.15);box-shadow:0 9px 22px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.1);backdrop-filter:blur(5px);transition:.22s}
+.seat.t{border-color:#ffd54f;box-shadow:0 0 0 2px rgba(247,201,72,.22),0 0 22px rgba(247,201,72,.6),0 9px 22px rgba(0,0,0,.55);transform:translateY(-2px);animation:seatPulse 1.5s infinite alternate}
+@keyframes seatPulse{from{box-shadow:0 0 0 2px rgba(247,201,72,.16),0 0 14px rgba(247,201,72,.45),0 9px 22px #0008}to{box-shadow:0 0 0 3px rgba(247,201,72,.28),0 0 26px rgba(247,201,72,.78),0 9px 22px #0008}}
+.seat.f{opacity:.34;filter:grayscale(1)}
+.sav{width:36px;height:36px;border-radius:50%;margin:1px auto 2px;background:radial-gradient(circle at 35% 28%,#58cc9e,#15563f);border:2px solid rgba(255,227,154,.65);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;box-shadow:0 0 0 2px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.5)}
+.seat.t .sav{border-color:#ffd54f;box-shadow:0 0 12px rgba(247,201,72,.85),0 0 0 2px rgba(0,0,0,.35)}
+.cd{position:absolute;top:-11px;left:-10px;width:30px;height:30px;z-index:4;display:block}
+.cd svg{width:100%;height:100%;transform:rotate(-90deg)}
+.cd-bg{fill:rgba(0,0,0,.68);stroke:rgba(255,255,255,.16);stroke-width:3}
+.cd-fg{fill:none;stroke:#ffd54f;stroke-width:3;stroke-linecap:round;stroke-dasharray:94.25;transition:stroke-dashoffset .2s linear}
+.cd-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:#ffe08a;text-shadow:0 1px 2px #000}
+.nm{font-weight:800;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch{color:#7ee0b8;font-size:9px;font-weight:700;margin-top:1px}
+.st{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;font-size:8px;font-weight:700;color:#ffe08a;background:rgba(247,201,72,.14);border:1px solid rgba(247,201,72,.3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:88px}
+.mc{display:flex;gap:2px;justify-content:center;margin-top:3px}
+.mc i{width:14px;height:19px;border-radius:2.5px;background:repeating-linear-gradient(45deg,#2f7fb5 0 4px,#18466b 4px 8px);border:1px solid rgba(255,255,255,.35);box-shadow:0 1px 3px #0008}
+
+/* 6 个座位点位（p5 = 新加入位） */
+.p0{left:8px;top:58%;transform:translateY(-50%)}
+.p1{left:11%;top:58px}
+.p2{left:50%;top:52px;transform:translateX(-50%)}
+.p3{right:11%;top:58px}
+.p4{right:8px;top:58%;transform:translateY(-50%)}
+.p5{left:50%;bottom:6px;transform:translateX(-50%)}
+
+/* ===== 踢人按钮 ===== */
+.seat .kx{
+  position:absolute;top:-8px;right:-8px;width:20px;height:20px;padding:0;
+  border-radius:50%;border:1.5px solid rgba(255,255,255,.55);
+  background:linear-gradient(180deg,#d95a52,#9e342e);color:#fff;
+  font-size:11px;font-weight:900;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.6);z-index:7;
+  opacity:0;transform:scale(.4);pointer-events:none;transition:.18s;
+}
+body.host .seat .kx{opacity:1;transform:scale(1);pointer-events:auto}
+.seat .kx:active{transform:scale(.86)}
+
+/* ===== 加入/离开动画 ===== */
+@keyframes seatIn{0%{opacity:0;filter:blur(7px) brightness(2.2)}100%{opacity:1;filter:blur(0) brightness(1)}}
+.seat.join{animation:seatIn .5s ease-out}
+@keyframes seatOut{0%{opacity:1;filter:blur(0)}100%{opacity:0;filter:blur(8px) brightness(1.9)}}
+.seat.kicked{animation:seatOut .45s forwards;pointer-events:none}
+.newtag{
+  position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
+  padding:1px 7px;border-radius:8px;font-size:8px;font-weight:900;color:#fff;
+  background:linear-gradient(180deg,#4d98df,#2869ab);
+  border:1px solid rgba(255,255,255,.45);white-space:nowrap;
+  box-shadow:0 2px 6px rgba(0,0,0,.6);
+}
+
+/* ===== 中央信息 ===== */
+.cen{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;width:215px;z-index:3;pointer-events:none}
+.pot{display:inline-flex;flex-direction:column;align-items:center;background:radial-gradient(circle at 50% 28%,rgba(14,58,43,.92),rgba(3,16,11,.96));border:1.5px solid rgba(247,201,72,.55);border-radius:22px;padding:8px 22px 7px;box-shadow:0 12px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14),0 0 24px rgba(247,201,72,.12)}
+.pl{font-size:9px;color:#9ec7b6;letter-spacing:2.5px}
+.pn{font-size:27px;font-weight:900;color:#ffd54f;line-height:1.1;text-shadow:0 0 16px rgba(247,201,72,.55);font-variant-numeric:tabular-nums}
+.chips{display:flex;justify-content:center;align-items:flex-end;gap:4px;margin-top:5px;height:12px}
+.chips i{width:19px;height:7px;border-radius:50%;border:1px solid rgba(255,255,255,.55);box-shadow:0 2px 0 rgba(0,0,0,.45)}
+.c1{background:#c9342c}.c2{background:#d9a441}.c3{background:#2c6fb5}
+.info{margin-top:8px;font-size:11px;font-weight:800;color:#ffe49c;text-shadow:0 1px 5px #000}
+.info b{color:#fff}
+.rtag{display:inline-block;margin-top:3px;padding:2px 9px;border-radius:10px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);font-size:9px;color:#b7d9ca}
+.msg{color:#ffb26b;font-size:10px;min-height:14px;font-weight:800;text-shadow:0 1px 4px #000}
+
+/* ===== 底部操作区 ===== */
+.bot{position:relative;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 14px calc(9px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(3,20,14,.5),rgba(1,12,8,.97));border-top:1px solid rgba(255,227,154,.22);box-shadow:0 -12px 32px rgba(0,0,0,.48)}
+.me{width:160px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);border-radius:13px;padding:6px 8px}
+.mav{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ffd863,#b87910);color:#2b1700;font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid rgba(255,245,200,.65)}
+.mn{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mch{font-size:10px;color:#7ee0b8;font-weight:800;margin-top:1px}
+.mh{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;font-size:9px;font-weight:800;color:#ffe08a;background:rgba(247,201,72,.16);border:1px solid rgba(247,201,72,.35)}
+.hand{flex:1;display:flex;justify-content:center;gap:10px;align-items:center;min-height:80px}
+.card{width:58px;height:80px;border-radius:9px;background:linear-gradient(180deg,#ffffff,#eef2f0);border:1px solid rgba(0,0,0,.16);box-shadow:0 8px 18px rgba(0,0,0,.65),inset 0 1px 0 #fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;color:#000;line-height:1.05}
+.card .r{font-size:24px;color:#000}
+.card .s{font-size:24px;color:#000;margin-top:1px}
+.card .s.red{color:#d32f2f}
+.acts{width:235px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acts button{padding:8px 10px;font-size:11px;border-radius:10px}
+
+/* ===== 结算 ===== */
+.over{position:absolute;inset:0;z-index:20;background:rgba(2,13,9,.96);backdrop-filter:blur(6px);display:none;flex-direction:column;justify-content:center;padding:14px 22px;overflow:auto}
+.over.on{display:flex}
+.ob{width:100%;max-width:590px;margin:auto;background:linear-gradient(180deg,rgba(12,52,39,.97),rgba(4,21,15,.99));border:1px solid rgba(255,227,154,.4);border-radius:20px;padding:15px 16px}
+.ob h3{text-align:center;color:#ffd54f;margin:0 0 9px;font-size:18px}
+.meme-line{text-align:center;color:#ff9f43;font-size:13px;font-weight:900;margin:-3px 0 10px}
+.sd{display:flex;align-items:center;gap:7px;padding:6px 8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:11px;margin-bottom:5px;font-size:11px}
+.sd.w{background:rgba(247,201,72,.18);border-color:rgba(247,201,72,.6)}
+.sd.f{opacity:.45}
+.sdn{width:110px;display:flex;align-items:center;gap:5px}
+.sdc{display:flex;gap:3px}
+.mini{width:23px;height:33px;background:#fff;border-radius:3px;color:#000;font-size:11px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #bbb}
+.sdh{margin-left:auto;color:#ffe08a;font-weight:800}
+.obt{text-align:center;margin-top:10px}
+.preview-bar{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;display:flex;gap:6px}
+.preview-bar button{padding:7px 10px;font-size:10px;border-radius:18px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.2);box-shadow:none}
+
+/* ===== 房主管理面板 ===== */
+.panel{
+  position:absolute;right:10px;top:56px;width:252px;max-height:76%;
+  z-index:30;display:none;flex-direction:column;
+  background:linear-gradient(180deg,rgba(12,52,39,.98),rgba(4,21,15,.99));
+  border:1px solid rgba(255,227,154,.42);border-radius:16px;
+  box-shadow:0 18px 44px rgba(0,0,0,.7);overflow:hidden;
+  backdrop-filter:blur(9px);animation:seatIn .22s ease-out;
+}
+.panel.on{display:flex}
+.pnl-h{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.1);font-weight:900;color:#ffd54f;font-size:12px;letter-spacing:.5px;flex-shrink:0}
+.pnl-h button{background:none;border:none;box-shadow:none;color:#9fc9b8;font-size:18px;line-height:1;padding:0 4px}
+.pnl-b{overflow:auto;padding:7px;flex:1;min-height:0}
+.pnl-f{padding:8px;border-top:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.pnl-f button{padding:8px;font-size:11px;border-radius:10px}
+.pnl-f b{color:#fff}
+
+/* 自定义名字输入区 */
+.joinrow{display:flex;gap:6px}
+.jin{
+  flex:1;min-width:0;background:rgba(0,0,0,.5);
+  border:1px solid rgba(255,255,255,.18);border-radius:9px;
+  padding:7px 9px;color:#eefaf4;font:800 11px inherit;outline:none;
+  transition:.18s;
+}
+.jin::placeholder{color:#7f9e91;font-weight:600}
+.jin:focus{border-color:rgba(255,227,154,.75);box-shadow:0 0 0 2px rgba(247,201,72,.18);background:rgba(0,0,0,.65)}
+.jin.av{flex:0 0 40px;text-align:center;padding:7px 2px}
+
+.arow{display:flex;align-items:center;gap:7px;padding:6px 7px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);margin-bottom:5px}
+.arow .av{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#58cc9e,#15563f);border:1.5px solid rgba(255,227,154,.65);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0}
+.arow .in{flex:1;min-width:0}
+.arow .nm{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arow .sub{font-size:9px;color:#8fb5a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arow .kick{padding:5px 9px;font-size:10px;font-weight:800;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:linear-gradient(180deg,#d95a52,#9e342e);box-shadow:0 3px 8px rgba(0,0,0,.4);flex-shrink:0}
+.arow .kick:active{transform:scale(.94)}
+.empty{text-align:center;padding:14px 0;font-size:10px;color:#8fb5a6}
+
+/* ===== Toast ===== */
+.toast{
+  position:fixed;left:50%;top:16%;transform:translate(-50%,-10px);
+  background:rgba(0,0,0,.85);border:1px solid rgba(255,227,154,.45);
+  border-radius:14px;padding:8px 16px;font-size:11px;font-weight:800;
+  color:#ffe39a;z-index:99;opacity:0;pointer-events:none;transition:.25s;
+  max-width:82%;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.6);
+}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.r{border-color:#d95a52;color:#ffb3b3}
+.toast.b{border-color:#4d98df;color:#b8dcff}
+
+@media(orientation:portrait){
+  .bot{flex-wrap:wrap;gap:7px;padding:7px 10px calc(9px + env(safe-area-inset-bottom))}
+  .me{width:calc(50% - 5px)}
+  .acts{width:calc(50% - 5px);justify-content:flex-end}
+  .hand{order:3;flex:1 1 100%;min-height:76px}
+  .seat{width:80px}
+  .p0{left:4px;top:62%}.p4{right:4px;top:62%}
+  .p1{left:5%;top:56px}.p3{right:5%;top:56px}.p2{top:50px}
+  .p5{bottom:4px}
+  .cen{top:40%;width:175px}
+  .pn{font-size:22px}
+  .preview-bar{bottom:calc(155px + env(safe-area-inset-bottom))}
+  .panel{width:230px;top:50px;right:6px}
+  .hud{font-size:10px;gap:5px}
+  .hudbtn{padding:4px 8px;font-size:9px}
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <div class="sh">
+    <div class="felt"></div>
+    <div class="oval"></div>
+
+    <div class="hud">
+      <div class="hl">
+        <div class="pill">底池 <b>1,280</b></div>
+        <div class="pill">当前注 <b>80</b></div>
+        <div class="pill">房间 <b>8848</b></div>
+        <div class="pill">人数 <b id="hudCount">6/7</b></div>
+      </div>
+      <div class="hright">
+        <button class="hudbtn" onclick="toggleAdmin()">房主管理</button>
+        <div class="ht">开房者：<b>阿伟</b><br>第 4 轮</div>
+      </div>
+    </div>
+
+    <div class="tb" id="tb">
+      <div class="cen">
+        <div class="pot"><div class="pl">底 池</div><div class="pn">1,280</div></div>
+        <div class="chips"><i class="c3"></i><i class="c1"></i><i class="c2"></i><i class="c1"></i><i class="c3"></i></div>
+        <div class="info">当前：<b>老王</b> · 倒计时 <b id="cenRem">18s</b></div>
+        <div class="rtag">第 4 轮 · 可开人</div>
+        <div class="msg">前3 轮不能比牌，第4 轮开始可开人</div>
+      </div>
+      <!-- 座位由 JS 动态渲染 -->
+    </div>
+
+    <div class="bot">
+      <div class="me">
+        <div class="mav">我</div>
+        <div>
+          <div class="mn">阿伟（房主）</div>
+          <div class="mch">💰 98,520</div>
+          <div class="mh">顺子 · 顺K</div>
+        </div>
+      </div>
+      <div class="hand">
+        <div class="card"><span class="r">A</span><span class="s red">♥</span></div>
+        <div class="card"><span class="r">K</span><span class="s">♠</span></div>
+        <div class="card"><span class="r">Q</span><span class="s red">♦</span></div>
+      </div>
+      <div class="acts">
+        <button>跟注 80</button>
+        <button class="g">加注 160</button>
+        <button class="b">比牌 80</button>
+        <button class="r">弃牌</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 房主管理面板 -->
+  <div class="panel" id="adminPanel">
+    <div class="pnl-h"><span>👑 房主管理</span><button onclick="toggleAdmin()">×</button></div>
+    <div class="pnl-b" id="adminList"></div>
+    <div class="pnl-f">
+      <div class="joinrow">
+        <input id="joinName" class="jin" maxlength="8" placeholder="输入玩家名字" autocomplete="off">
+        <input id="joinAv" class="jin av" maxlength="1" placeholder="头像" autocomplete="off">
+      </div>
+      <button class="b" onclick="addNewPlayer()">让新玩家中途加入</button>
+      <button onclick="toggleAllowJoin()">中途加入：<b id="allowTxt">允许</b></button>
+    </div>
+  </div>
+
+  <!-- 结算效果 -->
+  <div class="over" id="over">
+    <div class="ob">
+      <h3>🏆 老王 赢得底池 1,280！</h3>
+      <div class="meme-line">小回忆也不知道你会生气</div>
+      <div class="sd w">
+        <div class="sdn"><div class="sav" style="width:24px;height:24px;font-size:12px;margin:0">王</div><span>♛老王</span></div>
+        <div class="sdc">
+          <div class="mini">9<span>♠</span></div>
+          <div class="mini">9<span style="color:#d32f2f">♥</span></div>
+          <div class="mini">9<span style="color:#d32f2f">♦</span></div>
+        </div>
+        <div class="sdh">豹9</div>
+        <div style="width:48px;text-align:right;color:#7ee0b8;font-weight:800">+1280</div>
+      </div>
+      <div class="sd">
+        <div class="sdn"><div class="sav" style="width:24px;height:24px;font-size:12px;margin:0">我</div><span>阿伟(你)</span></div>
+        <div class="sdc">
+          <div class="mini">A<span style="color:#d32f2f">♥</span></div>
+          <div class="mini">K<span>♠</span></div>
+          <div class="mini">Q<span style="color:#d32f2f">♦</span></div>
+        </div>
+        <div class="sdh">顺K</div>
+        <div style="width:48px;text-align:right;color:#ffb3b3;font-weight:800">-160</div>
+      </div>
+      <div class="sd f">
+        <div class="sdn"><div class="sav" style="width:24px;height:24px;font-size:12px;margin:0">美</div><span>小美</span></div>
+        <div class="sdc">
+          <div class="mini">2<span>♣</span></div>
+          <div class="mini">7<span style="color:#d32f2f">♦</span></div>
+          <div class="mini">J<span>♠</span></div>
+        </div>
+        <div class="sdh">弃牌</div>
+        <div style="width:48px;text-align:right;color:#ffb3b3;font-weight:800">-80</div>
+      </div>
+      <div class="obt"><button class="g" onclick="toggleOver()">返回牌桌</button></div>
+    </div>
+  </div>
+
+  <div class="preview-bar">
+    <button onclick="toggleOver()">看结算效果</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+/* =========================================================
+   状态数据
+   ========================================================= */
+const state = {
+  room: '8848',
+  pot: 1280,
+  bet: 80,
+  round: 4,
+  maxSeats: 6,          // 对手座位上限 p0~p5
+  allowJoin: true,      // 房主开关：是否允许中途加入
+  players: [
+    { id:'u0', seat:0, name:'阿强', av:'强', chips:98200,  status:'加注·注160' },
+    { id:'u1', seat:1, name:'小美', av:'美', chips:100000, status:'看牌' },
+    { id:'u2', seat:2, name:'老王', av:'王', chips:96400,  status:'思考中', active:true },
+    { id:'u3', seat:3, name:'老李', av:'李', chips:99000,  status:'闷牌' },
+    { id:'u4', seat:4, name:'老张', av:'张', chips:97800,  status:'跟注·注80' }
+  ]
+};
+
+let sec = 18;
+
+/* =========================================================
+   座位渲染
+   ========================================================= */
+function renderSeats(){
+  const tb = document.getElementById('tb');
+  tb.querySelectorAll('.seat').forEach(el => el.remove());
+
+  state.players.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'seat p' + p.seat + (p.active ? ' t' : '');
+    el.dataset.id = p.id;
+
+    let html = '';
+    if (p.active) {
+      html += '<div class="cd">' +
+                '<svg viewBox="0 0 36 36">' +
+                  '<circle class="cd-bg" cx="18" cy="18" r="15"/>' +
+                  '<circle class="cd-fg" id="ring-' + p.id + '" cx="18" cy="18" r="15"/>' +
+                '</svg>' +
+                '<span class="cd-num" id="ringNum-' + p.id + '">' + sec + '</span>' +
+              '</div>';
+    }
+    html += '<button class="kx" title="踢出房间">✕</button>';
+    html += '<div class="sav">' + p.av + '</div>';
+    html += '<div class="nm">' + p.name + '</div>';
+    html += '<div class="ch">💰 ' + p.chips.toLocaleString() + '</div>';
+    html += '<div class="st">' + p.status + '</div>';
+    html += '<div class="mc"><i></i><i></i><i></i></div>';
+    if (p.isNew) html += '<div class="newtag">新加入</div>';
+
+    el.innerHTML = html;
+    el.querySelector('.kx').addEventListener('click', e => {
+      e.stopPropagation();
+      kickPlayer(p.id);
+    });
+    tb.appendChild(el);
+  });
+
+  refreshHud();
+  updateRing();
+}
+
+function refreshHud(){
+  const el = document.getElementById('hudCount');
+  if (el) el.textContent = (state.players.length + 1) + '/' + (state.maxSeats + 1);
+}
+
+/* =========================================================
+   倒计时环
+   ========================================================= */
+function updateRing(){
+  const cen = document.getElementById('cenRem');
+  if (cen) cen.textContent = sec + 's';
+
+  const p = state.players.find(x => x.active);
+  if (!p) return;
+
+  const ring = document.getElementById('ring-' + p.id);
+  const num  = document.getElementById('ringNum-' + p.id);
+  if (!ring || !num) return;
+
+  num.textContent = sec;
+  const frac = Math.max(0, Math.min(1, sec / 30));
+  ring.style.strokeDashoffset = (94.25 * (1 - frac)).toFixed(1);
+  ring.style.stroke = sec <= 10 ? '#ff6b6b' : '#ffd54f';
+  num.style.color  = sec <= 10 ? '#ff9b9b' : '#ffe08a';
+}
+
+setInterval(() => {
+  sec--;
+  if (sec < 0) sec = 30;
+  updateRing();
+}, 1000);
+
+/* =========================================================
+   房主：踢人
+   ========================================================= */
+function kickPlayer(id){
+  const p = state.players.find(x => x.id === id);
+  if (!p) return;
+
+  const el = document.querySelector('.seat[data-id="' + id + '"]');
+  if (el) el.classList.add('kicked');
+
+  toast('房主已将「' + p.name + '」移出房间', 'r');
+
+  setTimeout(() => {
+    const wasActive = !!p.active;
+    state.players = state.players.filter(x => x.id !== id);
+
+    // 若被踢的人正在倒计时，把行动权交给下一位
+    if (wasActive && state.players.length) {
+      const next = state.players[0];
+      next.active = true;
+      next.status = '思考中';
+      sec = 18;
+    }
+
+    renderSeats();
+    refreshAdmin();
+  }, 450);
+}
+
+/* =========================================================
+   中途加入（名字由房主手动输入）
+   ========================================================= */
+function addNewPlayer(){
+  if (!state.allowJoin) {
+    toast('房主已关闭中途加入', 'r');
+    return;
+  }
+  if (state.players.length >= state.maxSeats) {
+    toast('房间已满（' + (state.maxSeats + 1) + '/' + (state.maxSeats + 1) + '），无法加入', 'r');
+    return;
+  }
+
+  const nameInput = document.getElementById('joinName');
+  const avInput   = document.getElementById('joinAv');
+
+  let name = (nameInput.value || '').trim();
+  let av   = (avInput.value || '').trim();
+
+  if (!name) {
+    toast('请先输入玩家名字', 'r');
+    nameInput.focus();
+    return;
+  }
+  if (name.length > 8) name = name.slice(0, 8);
+  if (av.length > 1)   av   = av.slice(0, 1);
+  if (!av) av = name.charAt(0);           // 头像留空时自动取名字首字
+
+  if (state.players.some(p => p.name === name) || name === '阿伟') {
+    toast('房间里已有「' + name + '」，请换个名字', 'r');
+    nameInput.focus();
+    return;
+  }
+
+  // 找一个空座位
+  const used = new Set(state.players.map(p => p.seat));
+  let seat = -1;
+  for (let i = 0; i < state.maxSeats; i++){
+    if (!used.has(i)){ seat = i; break; }
+  }
+  if (seat < 0){ toast('房间已满，无法加入', 'r'); return; }
+
+  const np = {
+    id: 'u_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    seat,
+    name,
+    av,
+    chips: 100000,
+    status: '刚入座',
+    isNew: true
+  };
+
+  state.players.push(np);
+  renderSeats();
+
+  const el = document.querySelector('.seat[data-id="' + np.id + '"]');
+  if (el) el.classList.add('join');
+
+  toast('「' + name + '」加入了房间', 'b');
+  refreshAdmin();
+
+  // 清空输入框，方便下一个名字
+  nameInput.value = '';
+  avInput.value = '';
+  nameInput.focus();
+
+  // 4 秒后撤掉「新加入」角标
+  setTimeout(() => {
+    np.isNew = false;
+    const tag = document.querySelector('.seat[data-id="' + np.id + '"] .newtag');
+    if (tag) tag.remove();
+  }, 4000);
+
+  // 2.2 秒后进入看牌状态
+  setTimeout(() => {
+    if (!state.players.find(x => x.id === np.id)) return;
+    np.status = '看牌';
+    const st = document.querySelector('.seat[data-id="' + np.id + '"] .st');
+    if (st) st.textContent = '看牌';
+    refreshAdmin();
+  }, 2200);
+}
+
+function toggleAllowJoin(){
+  state.allowJoin = !state.allowJoin;
+  const t = document.getElementById('allowTxt');
+  if (t) t.textContent = state.allowJoin ? '允许' : '禁止';
+  toast(state.allowJoin ? '已开启中途加入' : '已关闭中途加入');
+}
+
+/* =========================================================
+   房主管理面板
+   ========================================================= */
+function toggleAdmin(){
+  const panel = document.getElementById('adminPanel');
+  const on = panel.classList.toggle('on');
+  document.body.classList.toggle('host', on);   // 开启后座位右上角出现 ✕
+  if (on) {
+    refreshAdmin();
+    const inp = document.getElementById('joinName');
+    if (inp) setTimeout(() => inp.focus(), 60);
+  }
+}
+
+function refreshAdmin(){
+  const list = document.getElementById('adminList');
+  if (!list) return;
+
+  if (!state.players.length){
+    list.innerHTML = '<div class="empty">房间里没有其他玩家</div>';
+    return;
+  }
+
+  list.innerHTML = state.players.map(p => (
+    '<div class="arow">' +
+      '<div class="av">' + p.av + '</div>' +
+      '<div class="in">' +
+        '<div class="nm">' + p.name + (p.active ? ' · 行动中' : '') + '</div>' +
+        '<div class="sub">' + p.status + ' · 💰' + p.chips.toLocaleString() + '</div>' +
+      '</div>' +
+      '<button class="kick" data-id="' + p.id + '">踢出</button>' +
+    '</div>'
+  )).join('');
+
+  list.querySelectorAll('.kick').forEach(btn => {
+    btn.addEventListener('click', () => kickPlayer(btn.dataset.id));
+  });
+}
+
+/* =========================================================
+   Toast
+   ========================================================= */
+let toastTimer = null;
+function toast(msg, type){
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.className = 'toast on' + (type ? ' ' + type : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = 'toast'; }, 2200);
+}
+
+/* =========================================================
+   结算面板
+   ========================================================= */
+function toggleOver(){
+  document.getElementById('over').classList.toggle('on');
+}
+
+/* =========================================================
+   初始化
+   ========================================================= */
+renderSeats();
+refreshAdmin();
+
+/* 输入框回车也能加入 */
+document.getElementById('joinName').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addNewPlayer();
+});
+document.getElementById('joinAv').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addNewPlayer();
+});
+</script>
+</body>
+</html>
